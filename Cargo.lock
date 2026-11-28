@@ -3799,8 +3799,9 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vertigo"
-version = "0.14.5"
-source = "git+https://github.com/vertigo-web/vertigo.git?branch=master#d3cc9103321d7388a7fcf632e17b24d4fe544f91"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "148407e0c931a8348033f14c0463d45b387f6cee1e9011fe1043a5629c2eb381"
 dependencies = [
  "base64 0.23.1",
  "log",
@@ -3809,8 +3810,9 @@ dependencies = [
 
 [[package]]
 name = "vertigo-cli"
-version = "0.14.5"
-source = "git+https://github.com/vertigo-web/vertigo.git?branch=master#d3cc9103321d7388a7fcf632e17b24d4fe544f91"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "94a88a0f9324174db1e1d90bd5d8b5f964daadc729d5a235f70e4e0b5ce8a43f"
 dependencies = [
  "actix-cors",
  "actix-files",
@@ -3889,8 +3891,9 @@ dependencies = [
 
 [[package]]
 name = "vertigo-macro"
-version = "0.14.5"
-source = "git+https://github.com/vertigo-web/vertigo.git?branch=master#d3cc9103321d7388a7fcf632e17b24d4fe544f91"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d2dc9bb56b7bf79cce2199f45fc2addf6675d5b16679d90de2efb7ce321a843e"
 dependencies = [
  "base64 0.23.1",
  "crc",
@@ -3909,8 +3912,9 @@ dependencies = [
 
 [[package]]
 name = "vertigo-testing"
-version = "0.14.5"
-source = "git+https://github.com/vertigo-web/vertigo.git?branch=master#d3cc9103321d7388a7fcf632e17b24d4fe544f91"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "810a230ad17b185f20d0f58a6adfed70b38d655c972e756ddd15d708470404ba"
 dependencies = [
  "actix-web",
  "anyhow",

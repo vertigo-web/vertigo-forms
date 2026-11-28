@@ -19,6 +19,10 @@
   hides the bubble till the pointer leaves, and the element is no tab stop of its own, so a tap,
   Enter and Space stay the control's
 
+### Changed
+
+* Updated to vertigo 0.15
+
 ### Fixed
 
 * `PhotoPopup` left the focus nowhere once closed, so the keyboard started again from the top of
