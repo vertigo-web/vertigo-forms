@@ -5,7 +5,7 @@ Blocks for building forms in [vertigo](https://crates.io/crates/vertigo).
 [![crates.io](https://img.shields.io/crates/v/vertigo-forms)](https://crates.io/crates/vertigo-forms)
 [![Documentation](https://docs.rs/vertigo-forms/badge.svg)](https://docs.rs/vertigo-forms)
 ![MIT or Apache 2.0 licensed](https://img.shields.io/crates/l/vertigo-forms.svg)
-[![Dependency Status](https://deps.rs/crate/vertigo-forms/0.2.4/status.svg)](https://deps.rs/crate/vertigo-forms/0.2.4)
+[![Dependency Status](https://deps.rs/crate/vertigo-forms/0.2.5/status.svg)](https://deps.rs/crate/vertigo-forms/0.2.5)
 [![CI](https://github.com/vertigo-web/vertigo-forms/actions/workflows/pipeline.yaml/badge.svg)](https://github.com/vertigo-web/vertigo-forms/actions/workflows/pipeline.yaml)
 [![downloads](https://img.shields.io/crates/d/vertigo-forms.svg)](https://crates.io/crates/vertigo-forms)
 
@@ -16,7 +16,7 @@ See [Changelog](https://github.com/vertigo-web/vertigo-forms/blob/master/CHANGES
 Dependencies:
 
 ```toml
-vertigo = "0.14"
+vertigo = "0.15"
 vertigo-forms = "0.2"
 ```
 
@@ -139,9 +139,9 @@ fn render() -> DomNode {
 
 ### Prepare
 
-Make sure you're using nightly version of rust:
+Add the WebAssembly target to your Rust toolchain:
 
-* `rustup default nightly`
+* `rustup target add wasm32-unknown-unknown`
 
 Install vertigo-cli:
 
@@ -164,7 +164,9 @@ Run them with [just](https://github.com/casey/just) (`just` lists all recipes):
 * `just check` - what CI checks: formatting, clippy and unit tests
 * `just e2e` - every story tested in Chrome, see [e2e/README.md](e2e/README.md)
 
-### Run example
+### Run examples
 
-To run the example in watch mode (it will run also on localhost:4444):
-`vertigo watch vertigo-forms-example-form`
+To run an example in watch mode (it will run also on localhost:4444):
+
+* `vertigo watch vertigo-forms-example-model-form` - a form built from a model (`ModelForm`)
+* `vertigo watch vertigo-forms-example-manual-form` - a form built from single fields

@@ -1,29 +1,25 @@
 <!-- markdownlint-configure-file { "no-duplicate-heading": { "siblings_only": true } } -->
 
 <!-- markdownlint-disable-next-line first-line-h1 -->
-## Unreleased
+## 0.2.5 - 2026-11-29
+
+### Breaking
+
+* `DragGroupsParams` takes the type of the items too, `DragGroupsParams<G, I>` - inferred where
+  it's built
+* `TooltipParams` has the field `control` - a struct literal without it needs
+  `..TooltipParams::default()`
 
 ### Added
 
-* `prepare_image`: a picture made ready to send, by the browser - scaled down to a longest side
-  and made a JPEG, or left as it is when its format is one to keep and it fits. It tells what
-  became of the picture (`PreparedImage`: the sizes, whether it was encoded anew) for the app to
-  say in its own words. With vertigo's `image::resize` under it an app needs no `image` crate,
-  which is over 400 KB of wasm with JPEG, PNG, WebP and GIF. Needs a vertigo with
-  `vertigo::image`
-* `Modal` - a window over the whole page with a title and content rendered anew each time it opens,
-  closed by Escape, its close button or a click beside it; the keyboard stays in it, the page under
-  it doesn't scroll, and a screen reader reads it as a dialog named by its title. Closed, it gives
-  the focus back to the button that opened it. A `Modal` opened from another closes on its own
-  Escape. With `ModalParams` and `RenderModalContent`
+* `prepare_image` - a picture scaled down and made a JPEG by the browser, or kept as it is, with
+  `PrepareImage`, `PreparedImage` and `ImageKind`
+* `Modal` - a dialog over the whole page, closed by Escape, its close button or a click beside it,
+  with `ModalParams` and `RenderModalContent`
 * `DragGroupsParams::render_item_aside` - what stands at the end of an item, beside its button,
-  f. ex. a button of its own, which the button of an item can't hold; it's told whether the item
-  is picked, a mouse or a pen is over it or the keyboard on its button or in it, and till then
-  lets the pointer through to the item. With `RenderItemAside` and `DragGroupsParams::item_box_css`
-* `TooltipParams::control` - a `Tooltip` on a control, f. ex. a button or what a tap picks up to
-  drag: the bubble shows while a mouse or a pen is over it, a press does what the control does and
-  hides the bubble till the pointer leaves, and the element is no tab stop of its own, so a tap,
-  Enter and Space stay the control's
+  with `RenderItemAside`, and `DragGroupsParams::item_box_css`
+* `TooltipParams::control` - a `Tooltip` on a button or another control, which keeps its press,
+  tap, Enter and Space
 
 ### Changed
 
@@ -31,23 +27,11 @@
 
 ### Fixed
 
-* `PhotoPopup` left the focus nowhere once closed, so the keyboard started again from the top of
-  the page - it gives it back to the thumbnail or button that opened it
-* `DragGroups` put the picked item down on Escape pressed anywhere in it, also in a `Modal` opened
-  from its header, which stayed open then - it hears Escape on its items and on "here" only
-* `DragGroups` left the focus nowhere once the groups changed, f. ex. after Enter on "here" - it
-  goes to the item it was on, wherever the item stands then, or to the one which took its place.
-  It renders anew only the items of a group which changed, and what stands above and below them
-  keeps the focus
-
-### Changed
-
-* `DragGroupsParams` takes the type of the items too, `DragGroupsParams<G, I>` - inferred where
-  it's built
-* `TooltipParams` has the field `control` - a struct literal without it needs
-  `..TooltipParams::default()`
-* `PhotoPopup` moves a swiped photo, and `Tooltip` places its bubble, in whole pixels. A float
-  written into a style brought the formatting of floats into the app's wasm, about 20 KB of it
+* `PhotoPopup` left the focus nowhere once closed, instead of on what opened it
+* `DragGroups` put the picked item down on Escape anywhere in it, f. ex. in a `Modal` opened
+  from it
+* `DragGroups` lost the focus when the groups changed, f. ex. after Enter on "here"
+* `PhotoPopup` and `Tooltip` brought the formatting of floats into the app's wasm, about 20 KB
 
 ## 0.2.4 - 2026-11-16
 

@@ -9,8 +9,8 @@ how the components behave.
 
 - Google Chrome. On the first run thirtyfour downloads the matching chromedriver to
   `~/.cache/thirtyfour`.
-- The same toolchain as the rest of the workspace: nightly with the `wasm32-unknown-unknown`
-  target.
+- A Rust toolchain with the `wasm32-unknown-unknown` target
+  (`rustup target add wasm32-unknown-unknown`), as for the storybook.
 
 `vertigo-cli` doesn't have to be installed: the suite builds and serves the storybook with the
 vertigo-cli library.
