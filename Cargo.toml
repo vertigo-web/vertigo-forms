@@ -2,7 +2,7 @@
 members = ["storybook", "examples/manual_form", "examples/model_form", "e2e"]
 
 [workspace.package]
-version = "0.2.4"
+version = "0.2.5"
 
 [package]
 name = "vertigo-forms"
