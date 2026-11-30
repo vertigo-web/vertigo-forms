@@ -49,6 +49,7 @@ fn main() {
         modal::escape_closes_the_window_on_top,
         modal::tab_stays_in_the_window,
         modal::content_is_new_each_time,
+        modal::title_changes_while_open,
         modal::long_content_scrolls_in_the_window,
         photo_popup::thumbnail_opens_its_photo,
         photo_popup::buttons_and_arrow_keys_go_around,

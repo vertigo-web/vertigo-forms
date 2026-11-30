@@ -23,6 +23,25 @@ pub fn modal() -> DomNode {
         }
     });
 
+    // The title changes with the name typed in
+    let named = Value::new(false);
+    let name = Value::new(String::new());
+    let show_named = bind!(named, name, |_| {
+        name.set(String::new());
+        named.set(true);
+    });
+    let named_title = name.map(|name| {
+        if name.is_empty() {
+            "A new cat".to_string()
+        } else {
+            name
+        }
+    });
+    let named_content: RenderModalContent = Rc::new(move || {
+        let on_input = bind!(name, |value: String| name.set(value));
+        dom! { <label>"Name " <input name="cat-name" on_input={on_input} /></label> }
+    });
+
     let list = Value::new(false);
     let show_list = bind!(list, |_| list.set(true));
     let list_content: RenderModalContent = Rc::new(|| {
@@ -45,9 +64,12 @@ pub fn modal() -> DomNode {
                 <button type="button" on_click={show_cat}>"Show the cat"</button>
                 " "
                 <button type="button" on_click={show_list}>"Show all the cats"</button>
+                " "
+                <button type="button" on_click={show_named}>"Name a cat"</button>
             </p>
             <Modal open={cat} title="The cat" content={cat_content} params={} />
             <Modal open={list} title="All the cats" content={list_content} params={wide} w:id="cats" />
+            <Modal open={named} title={named_title} content={named_content} params={} />
         </div>
     }
 }
