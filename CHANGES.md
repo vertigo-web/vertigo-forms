@@ -1,6 +1,13 @@
 <!-- markdownlint-configure-file { "no-duplicate-heading": { "siblings_only": true } } -->
 
 <!-- markdownlint-disable-next-line first-line-h1 -->
+## Unreleased
+
+### Changed
+
+* `Modal` takes its `title` as `Computed<String>`, so it may change while the window is open, f. ex.
+  with what the window shows. `title="..."` and `title={a_string}` read as before
+
 ## 0.2.5 - 2026-11-29
 
 ### Breaking

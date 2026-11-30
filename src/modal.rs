@@ -4,8 +4,9 @@ use std::{
 };
 
 use vertigo::{
-    AttrGroup, ClickEvent, Css, DomElementRef, DomNode, DropResource, JsJson, KeyDownEvent,
-    PointerEvent, Value, WheelEvent, bind, component, css, dom, dom_element, get_driver, js,
+    AttrGroup, ClickEvent, Computed, Css, DomElementRef, DomNode, DropResource, JsJson,
+    KeyDownEvent, PointerEvent, Value, WheelEvent, bind, component, css, dom, dom_element,
+    get_driver, js,
 };
 
 /// Renders what [`Modal`] shows, anew each time it opens.
@@ -85,7 +86,9 @@ impl Default for ModalParams {
 }
 
 /// A window over the whole page, with `title` over what `content` renders, while `open` is
-/// `true`, and nothing otherwise. The content is rendered anew each time the window opens.
+/// `true`, and nothing otherwise. The content is rendered anew each time the window opens. The
+/// title may change while the window is open, f. ex. with what the content shows: it is a
+/// `Computed`, and a plain string or a `Value` makes one too.
 ///
 /// Escape, the close button or a click beside the window set `open` to `false`. A press in the
 /// window let go beside it, f. ex. selecting text in a field, doesn't. While the window is open,
@@ -120,7 +123,7 @@ impl Default for ModalParams {
 #[component]
 pub fn Modal(
     open: Value<bool>,
-    title: String,
+    title: Computed<String>,
     content: RenderModalContent,
     params: ModalParams,
     /// Additional attributes for the window
@@ -133,7 +136,7 @@ pub fn Modal(
 
 fn render_window(
     open: &Value<bool>,
-    title: &str,
+    title: &Computed<String>,
     content: &RenderModalContent,
     params: &ModalParams,
     w: &AttrGroup,
@@ -191,7 +194,7 @@ fn render_window(
             on_click={on_window_click}
             {..w.clone()}
         >
-            <h2 css={params.title_css.clone()} id={&title_id}>{title}</h2>
+            <h2 css={params.title_css.clone()} id={&title_id}>{title.clone()}</h2>
             <div css={body_css} on_wheel={on_body_wheel}>{content()}</div>
             {close_button}
         </div>

@@ -222,6 +222,29 @@ pub async fn content_is_new_each_time(ctx: Ctx) -> Result<()> {
     Ok(())
 }
 
+/// The title changes while the window is open: with the name typed in, and back when it opens
+/// again.
+pub async fn title_changes_while_open(ctx: Ctx) -> Result<()> {
+    ctx.open("/modal").await?;
+    ctx.click_button("Name a cat").await?;
+    let title = ctx.find(dialog()).await?.attr("aria-labelledby").await?;
+    let title = By::Id(title.as_deref().unwrap_or_default());
+    ctx.wait_for_text_of(title.clone(), "A new cat").await?;
+
+    ctx.find(By::XPath(format!("{DIALOG}//input[@name='cat-name']")))
+        .await?
+        .send_keys("Tom")
+        .await?;
+    ctx.wait_for_text_of(title, "Tom").await?;
+    press(&ctx, Key::Escape).await?;
+    ctx.wait_for_none(dialog()).await?;
+
+    ctx.click_button("Name a cat").await?;
+    let title = ctx.find(dialog()).await?.attr("aria-labelledby").await?;
+    ctx.wait_for_text_of(By::Id(title.as_deref().unwrap_or_default()), "A new cat")
+        .await
+}
+
 /// A long content scrolls in the body of the window, which stays within the page, with the
 /// title and the close button in sight; attributes of `w` go to the window.
 pub async fn long_content_scrolls_in_the_window(ctx: Ctx) -> Result<()> {
