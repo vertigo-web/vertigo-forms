@@ -13,6 +13,7 @@ mod multi_select;
 mod photo_popup;
 mod popup;
 mod resource_table;
+mod scroll_to_top;
 mod search_panel;
 mod select;
 mod select_search;
@@ -31,6 +32,7 @@ fn render() -> DomNode {
         Tooltip,
         PhotoPopup,
         Modal,
+        ScrollToTop,
         MultiSelect,
         MultiDropDown,
         DragGroups,
@@ -56,6 +58,7 @@ fn render() -> DomNode {
                 "/tooltip" => Self::Tooltip,
                 "/photo_popup" => Self::PhotoPopup,
                 "/modal" => Self::Modal,
+                "/scroll_to_top" => Self::ScrollToTop,
                 "/multi_select" => Self::MultiSelect,
                 "/multi_drop_down" => Self::MultiDropDown,
                 "/drag_groups" => Self::DragGroups,
@@ -84,6 +87,7 @@ fn render() -> DomNode {
                 Self::Tooltip => write!(f, "/tooltip"),
                 Self::PhotoPopup => write!(f, "/photo_popup"),
                 Self::Modal => write!(f, "/modal"),
+                Self::ScrollToTop => write!(f, "/scroll_to_top"),
                 Self::MultiSelect => write!(f, "/multi_select"),
                 Self::MultiDropDown => write!(f, "/multi_drop_down"),
                 Self::DragGroups => write!(f, "/drag_groups"),
@@ -128,6 +132,11 @@ fn render() -> DomNode {
             key: TabRoute::Modal,
             name: "Modal".to_string(),
             render: Rc::new(|_| modal::modal()),
+        },
+        Tab {
+            key: TabRoute::ScrollToTop,
+            name: "Scroll To Top".to_string(),
+            render: Rc::new(|_| scroll_to_top::scroll_to_top()),
         },
         Tab {
             key: TabRoute::Switch,

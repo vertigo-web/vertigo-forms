@@ -12,6 +12,7 @@ mod multi_select;
 mod photo_popup;
 mod popup;
 mod resource_table;
+mod scroll_to_top;
 mod search_panel;
 mod select;
 mod select_search;
@@ -51,6 +52,10 @@ fn main() {
         modal::content_is_new_each_time,
         modal::title_changes_while_open,
         modal::long_content_scrolls_in_the_window,
+        scroll_to_top::hidden_at_the_top_and_shown_once_scrolled,
+        scroll_to_top::click_goes_back_to_the_top_smoothly,
+        scroll_to_top::less_motion_jumps_to_the_top,
+        scroll_to_top::shown_after_a_reload_halfway_down,
         photo_popup::thumbnail_opens_its_photo,
         photo_popup::buttons_and_arrow_keys_go_around,
         photo_popup::click_beside_photo_closes,
