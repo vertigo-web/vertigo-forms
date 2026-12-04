@@ -12,6 +12,7 @@ mod photo_popup;
 mod popup;
 mod prepare_image;
 pub mod resource_table;
+mod scroll_to_top;
 mod search_panel;
 mod select;
 mod select_search;
@@ -34,6 +35,7 @@ pub use {
     photo_popup::{Photo, PhotoGallery, PhotoGalleryParams, PhotoPopup, PhotoPopupParams},
     popup::{Popup, PopupOnHover, PopupParams},
     prepare_image::{ImageKind, PrepareImage, PreparedImage, prepare_image},
+    scroll_to_top::{ScrollToTop, ScrollToTopParams},
     search_panel::{SearchPanel, SearchPanelParams, SearchResult},
     select::{
         DictSelect, MultiDropDown, MultiDropDownParams, MultiSelect, MultiSelectMode,

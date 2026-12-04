@@ -3,6 +3,12 @@
 <!-- markdownlint-disable-next-line first-line-h1 -->
 ## Unreleased
 
+### Added
+
+* `ScrollToTop` - a button in the corner of the window back to the top of the page, shown once
+  it's scrolled down, also after a reload halfway down, with `ScrollToTopParams`. The page goes up
+  smoothly, or at once with `prefers-reduced-motion`
+
 ### Changed
 
 * `Modal` takes its `title` as `Computed<String>`, so it may change while the window is open, f. ex.

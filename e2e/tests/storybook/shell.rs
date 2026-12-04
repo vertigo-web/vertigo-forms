@@ -31,6 +31,11 @@ pub const STORIES: &[Story] = &[
         marker: "//p[normalize-space(.)='One photo, custom labels:']",
     },
     Story {
+        tab: "Scroll To Top",
+        path: "/scroll_to_top",
+        marker: "//p[starts-with(normalize-space(.), 'Scroll down the page:')]",
+    },
+    Story {
         tab: "Switch",
         path: "/switch",
         marker: "//p[starts-with(normalize-space(.), 'Toggle 2:')]",

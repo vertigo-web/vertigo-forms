@@ -209,7 +209,6 @@ dependencies = [
  "bytes",
  "bytestring",
  "cfg-if",
- "cookie",
  "derive_more",
  "encoding_rs",
  "foldhash",
@@ -419,7 +418,6 @@ dependencies = [
  "base64 0.22.1",
  "bytes",
  "cfg-if",
- "cookie",
  "derive_more",
  "futures-core",
  "futures-util",
@@ -717,17 +715,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "633458d4ef8c78b72454de2d54fd6ab2e60f9e02be22f3c6104cdc8a4e0fceb9"
 dependencies = [
  "unicode-segmentation",
-]
-
-[[package]]
-name = "cookie"
-version = "0.16.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e859cd57d0710d9e06c381b550c06e76992472a8c6d527aecd2fc673dcc231fb"
-dependencies = [
- "percent-encoding",
- "time",
- "version_check",
 ]
 
 [[package]]
@@ -2931,7 +2918,6 @@ dependencies = [
  "aws-lc-rs",
  "log",
  "once_cell",
- "ring",
  "rustls-pki-types",
  "rustls-webpki",
  "subtle",
@@ -3800,8 +3786,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 [[package]]
 name = "vertigo"
 version = "0.15.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "148407e0c931a8348033f14c0463d45b387f6cee1e9011fe1043a5629c2eb381"
+source = "git+https://github.com/vertigo-web/vertigo?branch=master#0a7666ec21c09febd2ab25fe63ae2b8b79375e7f"
 dependencies = [
  "base64 0.23.1",
  "log",
@@ -3811,8 +3796,7 @@ dependencies = [
 [[package]]
 name = "vertigo-cli"
 version = "0.15.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "94a88a0f9324174db1e1d90bd5d8b5f964daadc729d5a235f70e4e0b5ce8a43f"
+source = "git+https://github.com/vertigo-web/vertigo?branch=master#0a7666ec21c09febd2ab25fe63ae2b8b79375e7f"
 dependencies = [
  "actix-cors",
  "actix-files",
@@ -3892,8 +3876,7 @@ dependencies = [
 [[package]]
 name = "vertigo-macro"
 version = "0.15.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d2dc9bb56b7bf79cce2199f45fc2addf6675d5b16679d90de2efb7ce321a843e"
+source = "git+https://github.com/vertigo-web/vertigo?branch=master#0a7666ec21c09febd2ab25fe63ae2b8b79375e7f"
 dependencies = [
  "base64 0.23.1",
  "crc",
@@ -3913,8 +3896,7 @@ dependencies = [
 [[package]]
 name = "vertigo-testing"
 version = "0.15.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "810a230ad17b185f20d0f58a6adfed70b38d655c972e756ddd15d708470404ba"
+source = "git+https://github.com/vertigo-web/vertigo?branch=master#0a7666ec21c09febd2ab25fe63ae2b8b79375e7f"
 dependencies = [
  "actix-web",
  "anyhow",
