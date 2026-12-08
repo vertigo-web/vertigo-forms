@@ -5,6 +5,11 @@
 
 ### Added
 
+* `Pagination` - links to the pages of a long list: to the previous page and the next
+  (`rel="prev"`, `rel="next"`), and between them the numbers of the pages around the current one,
+  the first and the last, with a gap for the rest, or where the reader is, f. ex. "Page 2 of 57"
+  (`PageNumbers`). Plain links, working without JavaScript. `PaginationParams` set the texts and
+  the look, `PaginationParams::for_stylesheet` is for links styled by a stylesheet of the app
 * `Suggest` - a text field of the app with suggestions from a source of the app, f. ex.
   a server, asked a while after the last key, the answer to an older question dropped, and
   a question still waiting when the field leaves the page not asked. A combobox: the arrows,

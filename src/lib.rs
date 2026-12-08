@@ -11,6 +11,7 @@ mod image_upload;
 mod input;
 pub mod login;
 mod modal;
+mod pagination;
 mod photo_popup;
 mod popup;
 mod prepare_image;
@@ -42,6 +43,7 @@ pub use {
     image_upload::ImageUpload,
     input::{Input, InputWithButton, InputWithButtonParams, ListInput},
     modal::{Modal, ModalParams, RenderModalContent},
+    pagination::{PageHref, PageNumbers, Pagination, PaginationParams},
     photo_popup::{Photo, PhotoGallery, PhotoGalleryParams, PhotoPopup, PhotoPopupParams},
     popup::{Popup, PopupOnHover, PopupParams},
     prepare_image::{ImageKind, PrepareImage, PreparedImage, prepare_image},

@@ -11,6 +11,7 @@ mod login;
 mod modal;
 mod multi_drop_down;
 mod multi_select;
+mod pagination;
 mod photo_popup;
 mod popup;
 mod resource_table;
@@ -36,6 +37,7 @@ fn render() -> DomNode {
         PhotoPopup,
         Modal,
         ScrollToTop,
+        Pagination,
         MultiSelect,
         MultiDropDown,
         DragGroups,
@@ -66,6 +68,7 @@ fn render() -> DomNode {
                 "/photo_popup" => Self::PhotoPopup,
                 "/modal" => Self::Modal,
                 "/scroll_to_top" => Self::ScrollToTop,
+                "/pagination" => Self::Pagination,
                 "/multi_select" => Self::MultiSelect,
                 "/multi_drop_down" => Self::MultiDropDown,
                 "/drag_groups" => Self::DragGroups,
@@ -98,6 +101,7 @@ fn render() -> DomNode {
                 Self::PhotoPopup => write!(f, "/photo_popup"),
                 Self::Modal => write!(f, "/modal"),
                 Self::ScrollToTop => write!(f, "/scroll_to_top"),
+                Self::Pagination => write!(f, "/pagination"),
                 Self::MultiSelect => write!(f, "/multi_select"),
                 Self::MultiDropDown => write!(f, "/multi_drop_down"),
                 Self::DragGroups => write!(f, "/drag_groups"),
@@ -150,6 +154,11 @@ fn render() -> DomNode {
             key: TabRoute::ScrollToTop,
             name: "Scroll To Top".to_string(),
             render: Rc::new(|_| scroll_to_top::scroll_to_top()),
+        },
+        Tab {
+            key: TabRoute::Pagination,
+            name: "Pagination".to_string(),
+            render: Rc::new(|_| pagination::pagination()),
         },
         Tab {
             key: TabRoute::Switch,
