@@ -2,6 +2,7 @@ use std::{fmt, rc::Rc};
 use vertigo::{DomNode, css, dom, main, router::Router};
 use vertigo_forms::{Tab, Tabs, TabsParams};
 
+mod chunked_upload;
 mod drag_groups;
 mod drop_image_file;
 mod form;
@@ -42,6 +43,7 @@ fn render() -> DomNode {
         SelectSearch,
         SearchPanel,
         Submit,
+        ChunkedUpload,
         Form,
         ResourceTable,
         Tabs,
@@ -70,6 +72,7 @@ fn render() -> DomNode {
                 "/select_search" => Self::SelectSearch,
                 "/search_panel" => Self::SearchPanel,
                 "/submit" => Self::Submit,
+                "/chunked_upload" => Self::ChunkedUpload,
                 "/form" => Self::Form,
                 "/resource_table" => Self::ResourceTable,
                 "/tabs" => Self::Tabs,
@@ -100,6 +103,7 @@ fn render() -> DomNode {
                 Self::SelectSearch => write!(f, "/select_search"),
                 Self::SearchPanel => write!(f, "/search_panel"),
                 Self::Submit => write!(f, "/submit"),
+                Self::ChunkedUpload => write!(f, "/chunked_upload"),
                 Self::Form => write!(f, "/form"),
                 Self::ResourceTable => write!(f, "/resource_table"),
                 Self::Tabs => write!(f, "/tabs"),
@@ -182,6 +186,11 @@ fn render() -> DomNode {
             key: TabRoute::Submit,
             name: "Submit".to_string(),
             render: Rc::new(|_| submit::submit()),
+        },
+        Tab {
+            key: TabRoute::ChunkedUpload,
+            name: "Chunked Upload".to_string(),
+            render: Rc::new(|_| chunked_upload::chunked_upload()),
         },
         Tab {
             key: TabRoute::Form,

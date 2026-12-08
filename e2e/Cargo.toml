@@ -14,7 +14,11 @@ doctest = false
 actix-web = { version = "4", default-features = false }
 anyhow = "1.0"
 serde_json = "1.0"
+serde = { version = "1", features = ["derive"] }
 serde_urlencoded = "0.7"
+# What the story "Chunked Upload" sends its parts to: serwus's receiving of them, as an app's
+# server has it
+serwus = { git = "https://github.com/sfisol/serwus", branch = "chunked-upload", default-features = false, features = ["chunked_upload"] }
 thirtyfour = "0.38"
 vertigo-testing = { workspace = true }
 

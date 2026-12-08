@@ -5,6 +5,12 @@
 
 ### Added
 
+* `ChunkedUpload` - a plain form with a file, which the browser posts whole without JavaScript,
+  sent by the app in parts of `ChunkedUploadParams::chunk_size`, f. ex. for a proxy taking only
+  so much in one request. The content of the file stays in the browser, a part cut off or
+  finding the server busy (`409`) goes again, and `ChunkedUpload::view` shows a bar and a message
+  of how it goes (`UploadStatus`). Where a part belongs goes in the headers `Chunk-Id`,
+  `Chunk-Offset` and `Chunk-Total` (`CHUNK_ID`, ...), which `serwus::utils::chunked_upload` reads
 * `Submit` - a plain `<form method="post">`, which works without JavaScript, sent by the app
   without loading the page anew: the same fields as JSON, with `Accept: application/json`, and
   the address the server would redirect a browser to in the answer (`FormRedirect`). Its button

@@ -2,6 +2,7 @@ use std::{collections::HashMap, fmt::Display, str::FromStr};
 
 pub mod button;
 mod checks;
+mod chunked_upload;
 mod date_time;
 mod drag_groups;
 mod drop_image_file;
@@ -28,6 +29,9 @@ mod with_loader;
 pub use {
     button::{Button, ButtonColor, ButtonVariant, TableButton},
     checks::Checks,
+    chunked_upload::{
+        CHUNK_ID, CHUNK_OFFSET, CHUNK_TOTAL, ChunkedUpload, ChunkedUploadParams, UploadStatus,
+    },
     date_time::{DateTimeInputs, DateTimeParams, DateTimeRefs},
     drag_groups::{
         DragGroup, DragGroupAttrs, DragGroups, DragGroupsParams, DragMove, OnDragMove,
