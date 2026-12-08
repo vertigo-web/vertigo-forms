@@ -76,6 +76,11 @@ pub const STORIES: &[Story] = &[
         marker: "//button[normalize-space(.)='Send the note']",
     },
     Story {
+        tab: "Chunked Upload",
+        path: "/chunked_upload",
+        marker: "//h4[normalize-space(.)='Files of at most 1000 bytes']",
+    },
+    Story {
         tab: "Form",
         path: "/form",
         marker: "//h4[normalize-space(.)='Form 1:']",

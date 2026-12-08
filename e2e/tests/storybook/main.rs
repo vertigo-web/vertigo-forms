@@ -1,6 +1,7 @@
 //! The vertigo-forms storybook, story by story. Every test gets a fresh page, and the stories
 //! keep their state in the page only, so the tests can run in parallel.
 
+mod chunked_upload;
 mod drag_groups;
 mod drop_image_file;
 mod form;
@@ -95,6 +96,11 @@ fn main() {
         submit::select_all_checks_all_and_then_none,
         submit::browser_posts_the_form_without_the_app,
         submit::failure_shows_message_and_keeps_the_text,
+        chunked_upload::file_goes_in_parts_and_the_page_stays,
+        chunked_upload::a_part_cut_off_goes_again,
+        chunked_upload::a_part_finding_the_server_busy_goes_again,
+        chunked_upload::a_file_refused_says_so,
+        chunked_upload::browser_posts_the_whole_file_without_the_app,
         form::form_1_submits_changes,
         form::form_1_submits_on_enter,
         form::form_2_submits_selects,
