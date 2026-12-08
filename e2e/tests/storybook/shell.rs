@@ -36,6 +36,11 @@ pub const STORIES: &[Story] = &[
         marker: "//p[starts-with(normalize-space(.), 'Scroll down the page:')]",
     },
     Story {
+        tab: "Pagination",
+        path: "/pagination",
+        marker: "//p[starts-with(normalize-space(.), 'The first of 4981 pages:')]",
+    },
+    Story {
         tab: "Switch",
         path: "/switch",
         marker: "//p[starts-with(normalize-space(.), 'Toggle 2:')]",
