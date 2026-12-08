@@ -1,8 +1,8 @@
-//! What the stories talk to on the server: the endpoint the story "Submit" posts its form to.
+//! What the stories talk to on the server: the endpoints the story "Submit" posts its forms to.
 
 use std::time::Duration;
 
-use actix_web::{HttpRequest, HttpResponse, http::header, rt::time::sleep, web};
+use actix_web::{HttpRequest, HttpResponse, http::header, mime, rt::time::sleep, web};
 use anyhow::Result;
 use serde_json::{Value, json};
 
@@ -12,10 +12,25 @@ pub const SUBMIT_PATH: &str = "/story/submit";
 /// How long the form endpoint waits before answering, so that a test sees the form being sent.
 const SUBMIT_DELAY: Duration = Duration::from_millis(500);
 
+/// Where the story "Submit" posts the note the server refuses.
+pub const REFUSE_PATH: &str = "/story/refuse";
+
+/// Why the server refuses the note: the text of its answer, which the story shows.
+pub const REFUSAL: &str = "Notes are closed today";
+
 /// The endpoints of the stories, served together with the storybook
 /// (`vertigo_testing::serve::Server::start_with`).
 pub fn configure(cfg: &mut web::ServiceConfig) {
-    cfg.route(SUBMIT_PATH, web::post().to(submit));
+    cfg.route(SUBMIT_PATH, web::post().to(submit))
+        .route(REFUSE_PATH, web::post().to(refuse));
+}
+
+/// The note of the story "Submit", refused as a server refuses a field it can't take: with
+/// `422 Unprocessable Content` and the reason as text.
+async fn refuse() -> HttpResponse {
+    HttpResponse::UnprocessableEntity()
+        .content_type(mime::TEXT_PLAIN_UTF_8)
+        .body(REFUSAL)
 }
 
 /// The form of the story "Submit", as a server answers a form both a browser and an app send:
