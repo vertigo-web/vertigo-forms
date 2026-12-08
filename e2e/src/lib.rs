@@ -8,6 +8,7 @@
 // they needn't be `Send`.
 #![allow(async_fn_in_trait)]
 
+pub mod endpoints;
 pub mod env;
 pub mod resource_table;
 pub mod storybook;

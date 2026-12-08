@@ -1,6 +1,8 @@
 use std::{collections::HashMap, fmt::Display, str::FromStr};
 
 pub mod button;
+mod checks;
+mod date_time;
 mod drag_groups;
 mod drop_image_file;
 pub mod form;
@@ -17,6 +19,7 @@ mod search_panel;
 mod select;
 mod select_search;
 mod spinner;
+mod submit;
 mod switch;
 mod tabs;
 mod tooltip;
@@ -24,6 +27,8 @@ mod with_loader;
 
 pub use {
     button::{Button, ButtonColor, ButtonVariant, TableButton},
+    checks::Checks,
+    date_time::{DateTimeInputs, DateTimeParams, DateTimeRefs},
     drag_groups::{
         DragGroup, DragGroupAttrs, DragGroups, DragGroupsParams, DragMove, OnDragMove,
         RenderDragItem, RenderGroupFooter, RenderGroupHeader, RenderItemAside,
@@ -43,6 +48,7 @@ pub use {
     },
     select_search::{SelectSearch, SelectSearchParams},
     spinner::Spinner,
+    submit::{FormRedirect, Submit, field_checked, field_text, submit_form},
     switch::{Switch, SwitchParams},
     tabs::{Tab, Tabs, TabsContent, TabsContentMapped, TabsHeader, TabsParams},
     tooltip::{Tooltip, TooltipParams},

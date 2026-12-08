@@ -1,10 +1,12 @@
 //! What one suite runs against: the storybook, built from the current workspace and served
-//! by vertigo-cli in this process.
+//! by vertigo-cli in this process, with the endpoints of its stories ([`crate::endpoints`]).
 
 use std::ops::Deref;
 
 use anyhow::Result;
 use vertigo_testing::{ChromeConfig, Core, Env, Settings, build, serve::Server};
+
+use crate::endpoints;
 
 pub const STORYBOOK: &str = "vertigo-forms-storybook";
 
@@ -20,7 +22,7 @@ impl Env for TestEnv {
         let build_dir = settings.build_dir().join("build");
         build::vertigo_app(&settings, STORYBOOK, &build_dir).await?;
 
-        let server = Server::start(&build_dir).await?;
+        let server = Server::start_with(&build_dir, endpoints::configure).await?;
         println!("Storybook served at {}", server.base_url);
 
         let chrome = ChromeConfig {

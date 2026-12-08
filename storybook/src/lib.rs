@@ -17,6 +17,7 @@ mod scroll_to_top;
 mod search_panel;
 mod select;
 mod select_search;
+mod submit;
 mod switch;
 mod tabs;
 mod tooltip;
@@ -40,6 +41,7 @@ fn render() -> DomNode {
         Select,
         SelectSearch,
         SearchPanel,
+        Submit,
         Form,
         ResourceTable,
         Tabs,
@@ -52,7 +54,8 @@ fn render() -> DomNode {
 
     impl From<String> for TabRoute {
         fn from(path: String) -> Self {
-            match path.as_str() {
+            // A plain form posted by the browser comes back with what it sent in the query
+            match path.split(['?', '#']).next().unwrap_or_default() {
                 "/input" => Self::Input,
                 "/popup" => Self::Popup,
                 "/tooltip" => Self::Tooltip,
@@ -66,6 +69,7 @@ fn render() -> DomNode {
                 "/select" => Self::Select,
                 "/select_search" => Self::SelectSearch,
                 "/search_panel" => Self::SearchPanel,
+                "/submit" => Self::Submit,
                 "/form" => Self::Form,
                 "/resource_table" => Self::ResourceTable,
                 "/tabs" => Self::Tabs,
@@ -95,6 +99,7 @@ fn render() -> DomNode {
                 Self::Select => write!(f, "/select"),
                 Self::SelectSearch => write!(f, "/select_search"),
                 Self::SearchPanel => write!(f, "/search_panel"),
+                Self::Submit => write!(f, "/submit"),
                 Self::Form => write!(f, "/form"),
                 Self::ResourceTable => write!(f, "/resource_table"),
                 Self::Tabs => write!(f, "/tabs"),
@@ -172,6 +177,11 @@ fn render() -> DomNode {
             key: TabRoute::SearchPanel,
             name: "Search Panel".to_string(),
             render: Rc::new(|_| search_panel::search_panel()),
+        },
+        Tab {
+            key: TabRoute::Submit,
+            name: "Submit".to_string(),
+            render: Rc::new(|_| submit::submit()),
         },
         Tab {
             key: TabRoute::Form,
