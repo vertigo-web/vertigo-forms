@@ -21,6 +21,7 @@ mod select;
 mod select_search;
 mod spinner;
 mod submit;
+mod suggest;
 mod switch;
 mod tabs;
 mod tooltip;
@@ -53,6 +54,7 @@ pub use {
     select_search::{SelectSearch, SelectSearchParams},
     spinner::Spinner,
     submit::{FormRedirect, Submit, field_checked, field_text, submit_form},
+    suggest::{Suggest, SuggestParams},
     switch::{Switch, SwitchParams},
     tabs::{Tab, Tabs, TabsContent, TabsContentMapped, TabsHeader, TabsParams},
     tooltip::{Tooltip, TooltipParams},

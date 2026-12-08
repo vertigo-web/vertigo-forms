@@ -66,6 +66,11 @@ pub const STORIES: &[Story] = &[
         marker: "//input[@title='Enter phrase']",
     },
     Story {
+        tab: "Suggest",
+        path: "/suggest",
+        marker: "//h4[normalize-space(.)='Several fruits']",
+    },
+    Story {
         tab: "Search Panel",
         path: "/search_panel",
         marker: "//div[text()[normalize-space(.)='Enter words:']]",
