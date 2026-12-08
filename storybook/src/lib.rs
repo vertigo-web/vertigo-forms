@@ -19,6 +19,7 @@ mod search_panel;
 mod select;
 mod select_search;
 mod submit;
+mod suggest;
 mod switch;
 mod tabs;
 mod tooltip;
@@ -41,6 +42,7 @@ fn render() -> DomNode {
         Switch,
         Select,
         SelectSearch,
+        Suggest,
         SearchPanel,
         Submit,
         ChunkedUpload,
@@ -70,6 +72,7 @@ fn render() -> DomNode {
                 "/switch" => Self::Switch,
                 "/select" => Self::Select,
                 "/select_search" => Self::SelectSearch,
+                "/suggest" => Self::Suggest,
                 "/search_panel" => Self::SearchPanel,
                 "/submit" => Self::Submit,
                 "/chunked_upload" => Self::ChunkedUpload,
@@ -101,6 +104,7 @@ fn render() -> DomNode {
                 Self::Switch => write!(f, "/switch"),
                 Self::Select => write!(f, "/select"),
                 Self::SelectSearch => write!(f, "/select_search"),
+                Self::Suggest => write!(f, "/suggest"),
                 Self::SearchPanel => write!(f, "/search_panel"),
                 Self::Submit => write!(f, "/submit"),
                 Self::ChunkedUpload => write!(f, "/chunked_upload"),
@@ -176,6 +180,11 @@ fn render() -> DomNode {
             key: TabRoute::SelectSearch,
             name: "Select/Search".to_string(),
             render: Rc::new(|_| select_search::select_search()),
+        },
+        Tab {
+            key: TabRoute::Suggest,
+            name: "Suggest".to_string(),
+            render: Rc::new(|_| suggest::suggest()),
         },
         Tab {
             key: TabRoute::SearchPanel,

@@ -20,6 +20,7 @@ mod select_search;
 mod shell;
 mod spinner;
 mod submit;
+mod suggest;
 mod switch;
 mod tabs;
 mod tooltip;
@@ -90,6 +91,11 @@ fn main() {
         select_search::arrows_and_enter_select,
         select_search::leaving_field_closes_options,
         search_panel::shows_result_for_query,
+        suggest::typing_shows_suggestions_and_a_click_picks,
+        suggest::arrows_highlight_and_enter_picks,
+        suggest::enter_without_a_highlight_goes_to_the_app,
+        suggest::escape_and_leaving_close_the_list,
+        suggest::chosen_ones_are_gone_from_the_list,
         submit::fields_go_as_json_and_the_page_stays,
         submit::button_is_disabled_while_sending,
         submit::second_submit_while_sending_is_ignored,
