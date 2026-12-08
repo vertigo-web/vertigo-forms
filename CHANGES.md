@@ -5,6 +5,16 @@
 
 ### Added
 
+* `Submit` - a plain `<form method="post">`, which works without JavaScript, sent by the app
+  without loading the page anew: the same fields as JSON, with `Accept: application/json`, and
+  the address the server would redirect a browser to in the answer (`FormRedirect`). Its button
+  is disabled while the form is being sent, a second submit then is ignored, and a failure keeps
+  what was typed. Also alone: `submit_form`, and `field_text` and `field_checked`, which read
+  a field as it is now, also what was typed before the app started
+* `Checks` - checkboxes of the items of a list, plain ones in a form, with the ids of the checked
+  ones and "select all"
+* `DateTimeInputs` - a date and a time as two fields, `date` and `time`, sent as one value like
+  that of `datetime-local`, with `DateTimeParams` and `DateTimeRefs`
 * `ScrollToTop` - a button in the corner of the window back to the top of the page, shown once
   it's scrolled down, also after a reload halfway down, with `ScrollToTopParams`. The page goes up
   smoothly, or at once with `prefers-reduced-motion`

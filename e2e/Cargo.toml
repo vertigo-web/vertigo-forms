@@ -10,8 +10,11 @@ test = false
 doctest = false
 
 [dependencies]
+# The endpoint of the story "Submit" - without `http2`, like vertigo-testing
+actix-web = { version = "4", default-features = false }
 anyhow = "1.0"
 serde_json = "1.0"
+serde_urlencoded = "0.7"
 thirtyfour = "0.38"
 vertigo-testing = { workspace = true }
 

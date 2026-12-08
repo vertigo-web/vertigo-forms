@@ -28,5 +28,5 @@ either = "1.19"
 vertigo = { workspace = true }
 
 [patch.crates-io]
-vertigo = { git = "https://github.com/vertigo-web/vertigo", branch = "master" }
-vertigo-testing = { git = "https://github.com/vertigo-web/vertigo", branch = "master" }
+vertigo = { git = "https://github.com/vertigo-web/vertigo", branch = "testing-server-start-with" }
+vertigo-testing = { git = "https://github.com/vertigo-web/vertigo", branch = "testing-server-start-with" }

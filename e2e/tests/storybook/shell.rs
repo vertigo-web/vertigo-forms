@@ -71,6 +71,11 @@ pub const STORIES: &[Story] = &[
         marker: "//div[text()[normalize-space(.)='Enter words:']]",
     },
     Story {
+        tab: "Submit",
+        path: "/submit",
+        marker: "//button[normalize-space(.)='Send the note']",
+    },
+    Story {
         tab: "Form",
         path: "/form",
         marker: "//h4[normalize-space(.)='Form 1:']",

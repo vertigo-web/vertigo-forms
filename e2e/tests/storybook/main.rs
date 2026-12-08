@@ -18,6 +18,7 @@ mod select;
 mod select_search;
 mod shell;
 mod spinner;
+mod submit;
 mod switch;
 mod tabs;
 mod tooltip;
@@ -88,6 +89,13 @@ fn main() {
         select_search::arrows_and_enter_select,
         select_search::leaving_field_closes_options,
         search_panel::shows_result_for_query,
+        submit::fields_go_as_json_and_the_page_stays,
+        submit::button_is_disabled_while_sending,
+        submit::second_submit_while_sending_is_ignored,
+        submit::date_without_time_goes_with_midnight,
+        submit::select_all_checks_all_and_then_none,
+        submit::browser_posts_the_form_without_the_app,
+        submit::failure_shows_message_and_keeps_the_text,
         form::form_1_submits_changes,
         form::form_1_submits_on_enter,
         form::form_2_submits_selects,
