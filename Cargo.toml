@@ -19,14 +19,11 @@ license = "MIT OR Apache-2.0"
 edition = "2024"
 
 [workspace.dependencies]
-vertigo = "0.15"
-vertigo-testing = "0.15"
+vertigo = "0.15.2"
+vertigo-testing = "0.15.2"
 
 [dependencies]
 base64 = "0.23"
 either = "1.19"
 vertigo = { workspace = true }
 
-[patch.crates-io]
-vertigo = { git = "https://github.com/vertigo-web/vertigo", branch = "testing-server-start-with" }
-vertigo-testing = { git = "https://github.com/vertigo-web/vertigo", branch = "testing-server-start-with" }

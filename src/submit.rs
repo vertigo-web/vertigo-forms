@@ -1,8 +1,8 @@
 use std::{future::Future, pin::Pin, rc::Rc};
 
 use vertigo::{
-    AutoJsJson, Computed, DomElementRef, DomNode, JsJson, RequestBuilder, Value, get_driver, js,
-    transaction,
+    AutoJsJson, Computed, DomElementRef, DomNode, JsJson, RequestBuilder, ResponseBody, Value,
+    get_driver, js, transaction,
 };
 
 /// What the server answers a form sent by the app ([`Submit`], [`submit_form`]): the address
@@ -20,7 +20,8 @@ pub struct FormRedirect {
 /// [`FormRedirect`] where it would redirect a browser.
 ///
 /// Fails when the server can't be reached, and when it answers anything but `200 OK` with
-/// a [`FormRedirect`].
+/// a [`FormRedirect`]: with the text of the answer when the server tells in one what's wrong,
+/// f. ex. with a field.
 ///
 /// [`Submit`] does it with a disabled button and a message on failure. Alone it fits a form
 /// sent in the background, f. ex. a setting saved as soon as it's changed:
@@ -49,7 +50,12 @@ pub async fn submit_form(action: &str, fields: Option<JsJson>) -> Result<FormRed
     request
         .call()
         .await
-        .into(|status, body| (status == 200).then(|| body.into::<FormRedirect>()))
+        .into(|status, body| match (status, body) {
+            (200, body) => Some(body.into::<FormRedirect>()),
+            (_, ResponseBody::Text(text)) if !text.trim().is_empty() => Some(Err(text)),
+            // Vertigo's message, with the status
+            _ => None,
+        })
 }
 
 /// What is in the field now: the text of an `<input>` or a `<textarea>`, the value of
@@ -81,7 +87,8 @@ pub fn field_checked(field: &DomElementRef) -> bool {
 ///
 /// While the form is being sent, [`Submit::disabled`] disables its button, and a second submit
 /// is ignored, so a double click doesn't send it twice. When it doesn't get through, the fields
-/// keep what was typed, and [`Submit::failure`] shows a message, f. ex. next to the button.
+/// keep what was typed, [`Submit::failure`] shows a message, f. ex. next to the button, and
+/// [`Submit::error`] tells why.
 ///
 /// The fields are given to the handler by a function reading them at the moment of sending,
 /// best with [`field_text`] and [`field_checked`], which also see what was typed before the app
@@ -122,14 +129,15 @@ pub struct Submit {
 /// What a [`Submit`] does with the address from the answer.
 type Follow = Rc<dyn Fn(String) -> Pin<Box<dyn Future<Output = ()>>>>;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 enum SubmitState {
     #[default]
     Ready,
     /// Waiting for the answer.
     Sending,
-    /// The form didn't reach the server, or the answer wasn't a [`FormRedirect`].
-    Failed,
+    /// Why the form didn't get through: it didn't reach the server, or the answer wasn't
+    /// a [`FormRedirect`].
+    Failed(String),
 }
 
 impl Submit {
@@ -179,7 +187,7 @@ impl Submit {
                         follow(redirect.location).await;
                         state.set(SubmitState::Ready);
                     }
-                    Err(_) => state.set(SubmitState::Failed),
+                    Err(error) => state.set(SubmitState::Failed(error)),
                 }
             });
         }
@@ -198,12 +206,23 @@ impl Submit {
 
     /// Whether the last sending failed, until the form is sent again.
     pub fn failed(&self) -> Computed<bool> {
-        self.state.map(|state| state == SubmitState::Failed)
+        self.state
+            .map(|state| matches!(state, SubmitState::Failed(_)))
+    }
+
+    /// Why the last sending failed, until the form is sent again: what [`submit_form`] failed
+    /// with, f. ex. the server's text telling what's wrong with a field.
+    pub fn error(&self) -> Computed<Option<String>> {
+        self.state.map(|state| match state {
+            SubmitState::Failed(error) => Some(error),
+            SubmitState::Ready | SubmitState::Sending => None,
+        })
     }
 
     /// What `message` renders, while the last sending failed.
     pub fn failure(&self, message: impl Fn() -> DomNode + 'static) -> DomNode {
-        self.state
-            .render_value_option(move |state| (state == SubmitState::Failed).then(&message))
+        self.state.render_value_option(move |state| {
+            matches!(state, SubmitState::Failed(_)).then(&message)
+        })
     }
 }

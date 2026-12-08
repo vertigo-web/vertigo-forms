@@ -6,8 +6,10 @@ use vertigo_forms::{Checks, DateTimeInputs, DateTimeParams, Submit, field_checke
 /// the browser. `vertigo serve` and `vertigo watch` don't, so there sending ends in a failure.
 const ACTION: &str = "/story/submit";
 
-/// Where nothing answers.
-const NOWHERE: &str = "/story/nowhere";
+/// Where the note goes, and the server refuses it. The storybook served by its e2e tests
+/// answers there with `422` and the reason as text. `vertigo serve` and `vertigo watch` answer
+/// with the page, so there the reason is that the answer isn't JSON.
+const REFUSED: &str = "/story/refuse";
 
 #[derive(AutoJsJson)]
 struct NoteForm {
@@ -18,7 +20,8 @@ struct NoteForm {
 struct MessageForm {
     text: String,
     urgent: bool,
-    when: String,
+    when_date: String,
+    when_time: String,
     to: Vec<u32>,
 }
 
@@ -47,7 +50,8 @@ pub fn submit() -> DomNode {
             Some(to_json(MessageForm {
                 text: field_text(&text),
                 urgent: field_checked(&urgent),
-                when: when.read(),
+                when_date: when.date(),
+                when_time: when.time(),
                 to: checks.checked(),
             }))
         }
@@ -89,13 +93,13 @@ pub fn submit() -> DomNode {
             </form>
             <p>"Answers: " {answers}</p>
             <p>"The server answered: " {location}</p>
-            <h4>"Nothing answers"</h4>
-            {failing_form()}
+            <h4>"The server refuses"</h4>
+            {refused_form()}
         </div>
     }
 }
 
-fn failing_form() -> DomNode {
+fn refused_form() -> DomNode {
     let note = dom_element! { <input name="note" value="Lost" /> };
     let fields = {
         let note = note.get_ref();
@@ -107,14 +111,18 @@ fn failing_form() -> DomNode {
     };
 
     let submit = Submit::new();
-    let on_submit = submit.handler(NOWHERE, fields, |_| async {});
+    let on_submit = submit.handler(REFUSED, fields, |_| async {});
     let failure = submit.failure(|| dom! { <p role="alert">"Not sent, try again"</p> });
+    let reason = submit
+        .error()
+        .render_value_option(|error| error.map(|error| dom! { <p>"Why: " {error}</p> }));
 
     dom! {
-        <form method="post" action={NOWHERE} on_submit={on_submit}>
+        <form method="post" action={REFUSED} on_submit={on_submit}>
             <p><label>"Note: " {note}</label></p>
             <button type="submit" disabled={submit.disabled()}>"Send the note"</button>
             {failure}
+            {reason}
         </form>
     }
 }

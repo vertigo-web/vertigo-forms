@@ -3059,9 +3059,9 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.154"
+version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6"
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
  "foldhash",
  "indexmap",
@@ -3726,18 +3726,21 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vertigo"
-version = "0.15.1"
-source = "git+https://github.com/vertigo-web/vertigo?branch=testing-server-start-with#f2d114fcb666d0f7a0168692b7b8bc17539ac555"
+version = "0.15.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9582f5e29a4377e66f2668cf0f5f547cb0672a0acc7f11d83cd9f9ef5c6024dc"
 dependencies = [
  "base64 0.23.1",
  "log",
+ "serde_json",
  "vertigo-macro",
 ]
 
 [[package]]
 name = "vertigo-cli"
-version = "0.15.1"
-source = "git+https://github.com/vertigo-web/vertigo?branch=testing-server-start-with#f2d114fcb666d0f7a0168692b7b8bc17539ac555"
+version = "0.15.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c51670e0970375f9b8c565df1169695b432d5fde49e8f14b9943d408c31bd60b"
 dependencies = [
  "actix-cors",
  "actix-files",
@@ -3818,8 +3821,9 @@ dependencies = [
 
 [[package]]
 name = "vertigo-macro"
-version = "0.15.1"
-source = "git+https://github.com/vertigo-web/vertigo?branch=testing-server-start-with#f2d114fcb666d0f7a0168692b7b8bc17539ac555"
+version = "0.15.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b50729840d6dcdcf011617133a51e2d94fb8527df344d699c03998387f418e2c"
 dependencies = [
  "base64 0.23.1",
  "crc",
@@ -3838,8 +3842,9 @@ dependencies = [
 
 [[package]]
 name = "vertigo-testing"
-version = "0.15.1"
-source = "git+https://github.com/vertigo-web/vertigo?branch=testing-server-start-with#f2d114fcb666d0f7a0168692b7b8bc17539ac555"
+version = "0.15.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d523fd0a314f8c402cfb38091948afd3ecdbdc9c3a8d36d7d1ac76da39e14b8a"
 dependencies = [
  "actix-web",
  "anyhow",
