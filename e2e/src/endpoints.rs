@@ -2,13 +2,18 @@
 //! and the one the story "Chunked Upload" sends its file to.
 
 use std::{
+    collections::BTreeMap,
     fs,
-    sync::atomic::{AtomicUsize, Ordering},
+    sync::{
+        Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::Duration,
 };
 
 use actix_web::{
-    HttpRequest, HttpResponse, ResponseError, http::header, mime, rt::time::sleep, web,
+    HttpRequest, HttpResponse, HttpResponseBuilder, ResponseError, http::header, mime,
+    rt::time::sleep, web,
 };
 use anyhow::Result;
 use serde::Deserialize;
@@ -16,7 +21,7 @@ use serde_json::{Value, json};
 use serwus::{
     server::form::form_redirect,
     utils::{
-        chunked_upload::{ChunkedUpload, Received},
+        chunked_upload::{CHUNK_ID, ChunkedUpload, Received},
         read_bytes::Multipart,
     },
 };
@@ -57,33 +62,77 @@ struct UploadQuery {
     /// Cut off the second request of this endpoint, once.
     #[serde(default)]
     flaky: bool,
-    /// Answer the second request of this endpoint with `409 Conflict`, once, as serwus does
-    /// while it's still receiving another part of the file.
+    /// Answer the second to the fifth request of this endpoint with `409 Conflict`, once, as
+    /// serwus does while it's still receiving another part of the file: more times than a part
+    /// cut off goes again.
     #[serde(default)]
     busy: bool,
+    /// Keep the second request of this endpoint waiting, once, for longer than the story gives
+    /// a part with nothing moving in it, and then refuse it.
+    #[serde(default)]
+    stall: bool,
+    /// Answer the first whole file with `504 Gateway Timeout`, once, as a proxy that gave up
+    /// waiting for the server's answer.
+    #[serde(default)]
+    late: bool,
+    /// Answer each request half a second late.
+    #[serde(default)]
+    slow: bool,
     /// The biggest file taken.
     max: Option<u64>,
 }
 
-/// Requests of `?flaky=true` so far. A suite has one test of it.
+/// Requests of `?flaky=true`, `?busy=true` and `?stall=true`, and files of `?late=true`, so
+/// far. A suite has one test of each.
 static FLAKY_REQUESTS: AtomicUsize = AtomicUsize::new(0);
-
-/// Requests of `?busy=true` so far. A suite has one test of it.
 static BUSY_REQUESTS: AtomicUsize = AtomicUsize::new(0);
+static STALL_REQUESTS: AtomicUsize = AtomicUsize::new(0);
+static LATE_FILES: AtomicUsize = AtomicUsize::new(0);
+
+/// How long `?stall=true` keeps its request waiting.
+const STALL: Duration = Duration::from_secs(3);
+
+/// How late `?slow=true` answers.
+const SLOW: Duration = Duration::from_millis(500);
+
+/// How many requests each file in parts has come in so far, by its id.
+static REQUESTS: Mutex<BTreeMap<String, u32>> = Mutex::new(BTreeMap::new());
+
+fn requests() -> MutexGuard<'static, BTreeMap<String, u32>> {
+    REQUESTS.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// The file of the story "Chunked Upload", whole or in parts, received by serwus, as an app's
-/// server does it. The whole file goes back as an address with its size and the sum of its
-/// bytes, so that a test sees what came, and is removed.
+/// server does it. The whole file goes back as an address with its size, the sum of its bytes
+/// and how many requests it came in, so that a test sees what came, and is removed.
 async fn upload(
     req: HttpRequest,
     query: web::Query<UploadQuery>,
-    mut form: Multipart,
+    payload: web::Payload,
 ) -> HttpResponse {
-    if query.flaky && FLAKY_REQUESTS.fetch_add(1, Ordering::Relaxed) == 1 {
-        return HttpResponse::BadGateway().finish();
+    let id = req
+        .headers()
+        .get(CHUNK_ID)
+        .and_then(|id| id.to_str().ok())
+        .map(str::to_string);
+    if let Some(id) = &id {
+        *requests().entry(id.clone()).or_default() += 1;
     }
-    if query.busy && BUSY_REQUESTS.fetch_add(1, Ordering::Relaxed) == 1 {
-        return HttpResponse::Conflict().finish();
+
+    if query.slow {
+        sleep(SLOW).await;
+    }
+    if query.flaky && FLAKY_REQUESTS.fetch_add(1, Ordering::Relaxed) == 1 {
+        return answer_read(payload, HttpResponse::BadGateway()).await;
+    }
+    if query.busy && (1..=4).contains(&BUSY_REQUESTS.fetch_add(1, Ordering::Relaxed)) {
+        return answer_read(payload, HttpResponse::Conflict()).await;
+    }
+    if query.stall && STALL_REQUESTS.fetch_add(1, Ordering::Relaxed) == 1 {
+        // Neither the body is read nor an answer comes, until the browser gives up. One that
+        // didn't gets the refusal
+        sleep(STALL).await;
+        return answer_read(payload, HttpResponse::BadRequest()).await;
     }
 
     let dir = std::env::temp_dir().join(format!("vertigo-forms-e2e-{}", std::process::id()));
@@ -92,21 +141,54 @@ async fn upload(
         None => ChunkedUpload::new(dir),
     };
 
+    let mut form = Multipart::new(req.headers(), payload);
     match uploads.receive(req.headers(), &mut form).await {
-        Ok(Some(Received::Part(part))) => part.response(),
+        Ok(Some(Received::Part(part))) => {
+            // The first part, which the id comes in the answer to
+            if id.is_none() {
+                requests().insert(part.id.clone(), 1);
+            }
+            part.response()
+        }
         Ok(Some(Received::Whole(whole))) => {
-            let bytes = fs::read(&whole.path).unwrap_or_default();
-            let _ = fs::remove_file(&whole.path);
+            let path = whole.path.clone();
+            let bytes = web::block(move || {
+                let bytes = fs::read(&path);
+                let _ = fs::remove_file(&path);
+                bytes
+            })
+            .await;
+            let bytes = match bytes {
+                Ok(Ok(bytes)) => bytes,
+                Ok(Err(err)) => return HttpResponse::InternalServerError().body(err.to_string()),
+                Err(err) => return HttpResponse::InternalServerError().body(err.to_string()),
+            };
+            if query.late && LATE_FILES.fetch_add(1, Ordering::Relaxed) == 0 {
+                return HttpResponse::GatewayTimeout().finish();
+            }
+
             let sum = bytes
                 .iter()
                 .fold(0u32, |sum, byte| sum.wrapping_add(u32::from(*byte)));
-            let location = format!("/chunked_upload?size={}&sum={sum}", whole.size);
+            // A file in one part came in one request, unless cut off
+            let came_in = id.and_then(|id| requests().remove(&id)).unwrap_or(1);
+            let location = format!(
+                "/chunked_upload?size={}&sum={sum}&requests={came_in}",
+                whole.size
+            );
             form_redirect(&req, &location)
         }
         Ok(None) => form_redirect(&req, "/chunked_upload?error=no-file"),
         // 400, 409, 413 or 500, as serwus answers
         Err(error) => error.error_response(),
     }
+}
+
+/// `answer`, after the whole request has been read, as a proxy reads it before it answers: an
+/// answer while the browser is still sending may reach it as a broken connection.
+async fn answer_read(payload: web::Payload, mut answer: HttpResponseBuilder) -> HttpResponse {
+    let _ = payload.to_bytes().await;
+    answer.finish()
 }
 
 /// The form of the story "Submit", as a server answers a form both a browser and an app send:

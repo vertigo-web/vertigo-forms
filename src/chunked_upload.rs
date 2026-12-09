@@ -1,4 +1,9 @@
-use std::{future::Future, pin::Pin, rc::Rc};
+use std::{
+    future::Future,
+    pin::Pin,
+    rc::{Rc, Weak},
+    time::Duration,
+};
 
 use vertigo::{
     AutoJsJson, BrowserFile, Computed, Css, DomElementRef, DomNode, FormBody, RequestBuilder,
@@ -21,24 +26,43 @@ pub enum UploadStatus {
     /// Nothing is being sent.
     #[default]
     Idle,
+    /// The form goes whole, at once: with no file picked in it, or an empty one.
+    Submitting,
     /// `sent` bytes of the file's `total` have gone.
     Sending { sent: u64, total: u64 },
-    /// A part was cut off on its way, or came while the server was still receiving another one
-    /// of the file, and goes again after a while, for the `attempt`-th time.
+    /// A part was cut off on its way, or nothing moved in it for
+    /// [`ChunkedUploadParams::idle_timeout`], and goes again after a while, for the
+    /// `attempt`-th time.
     Retrying { attempt: u32 },
+    /// A part came while the server was still receiving another one of the file, f. ex. the one
+    /// cut off, and goes again after a while, for the `attempt`-th time.
+    Waiting { attempt: u32 },
     /// The whole file has gone, the server checks it before it answers.
     Checking,
     /// The server answered with `status`, not taking the file or a part of it.
     Refused { status: u32 },
-    /// A part was cut off on its way, or found the server busy, more times than it may go again.
+    /// The server answered with something else than an address, or than a part that fits the
+    /// file.
+    Unexpected,
+    /// A part was cut off more times than it may go again.
     Broken,
+    /// The server was still receiving another part of the file after
+    /// [`ChunkedUploadParams::busy_wait`].
+    ServerBusy,
+    /// The whole file has gone, but no answer came: the server may have it. It isn't sent again
+    /// by itself, so that the server doesn't take it twice.
+    Unanswered,
 }
 
 impl UploadStatus {
     fn busy(&self) -> bool {
         matches!(
             self,
-            Self::Sending { .. } | Self::Retrying { .. } | Self::Checking
+            Self::Submitting
+                | Self::Sending { .. }
+                | Self::Retrying { .. }
+                | Self::Waiting { .. }
+                | Self::Checking
         )
     }
 
@@ -46,16 +70,28 @@ impl UploadStatus {
     pub fn message(&self) -> String {
         match self {
             Self::Idle => String::new(),
-            Self::Sending { sent, total } => format!(
-                "Uploading: {}% ({} of {}). Don't close the tab.",
-                percent(*sent, *total),
-                amount(*sent),
-                amount(*total)
-            ),
+            Self::Submitting => "Sending the form…".to_string(),
+            Self::Sending { sent, total } => {
+                let (sent_amount, total_amount) = amounts(*sent, *total);
+                format!(
+                    "Uploading: {}% ({sent_amount} of {total_amount}). Don't close the tab.",
+                    percent(*sent, *total),
+                )
+            }
             Self::Retrying { .. } => "The connection broke - trying again…".to_string(),
+            Self::Waiting { .. } => {
+                "The server is still receiving the part sent before - trying again…".to_string()
+            }
             Self::Checking => "Uploaded. The server checks the file…".to_string(),
             Self::Refused { status } => format!("The server refused the file (status {status})."),
+            Self::Unexpected => "The server's answer makes no sense here. Try again.".to_string(),
             Self::Broken => "The upload broke off. Check the connection and try again.".to_string(),
+            Self::ServerBusy => {
+                "The server is still busy with the file. Try again in a while.".to_string()
+            }
+            Self::Unanswered => "The file has gone, but no answer came. Check whether the server \
+                has it before sending it again."
+                .to_string(),
         }
     }
 }
@@ -65,15 +101,21 @@ fn percent(sent: u64, total: u64) -> u64 {
     100 * sent / total.max(1)
 }
 
-/// Bytes in whole megabytes, or kilobytes below one megabyte - in integers, as formatting floats
-/// would take about 17 KB of an app's wasm.
-fn amount(bytes: u64) -> String {
+/// `sent` and `total`, both in the unit of which `total` has at least ten - bytes, kilobytes or
+/// megabytes, rounded down - in integers, as formatting floats would take about 17 KB of an
+/// app's wasm.
+fn amounts(sent: u64, total: u64) -> (String, String) {
     const KB: u64 = 1024;
     const MB: u64 = 1024 * KB;
-    match bytes {
-        bytes if bytes >= MB => format!("{} MB", bytes / MB),
-        bytes => format!("{} KB", bytes.div_ceil(KB)),
-    }
+    let (unit, name) = match total {
+        total if total >= 10 * MB => (MB, "MB"),
+        total if total >= 10 * KB => (KB, "KB"),
+        _ => (1, "B"),
+    };
+    (
+        format!("{} {name}", sent / unit),
+        format!("{} {name}", total / unit),
+    )
 }
 
 /// How [`ChunkedUpload`] sends a file, and what it shows meanwhile.
@@ -82,10 +124,21 @@ pub struct ChunkedUploadParams {
     /// How many bytes of the file a part has. A proxy in front of the server may take only so
     /// much in one request, f. ex. Cloudflare 100 MB.
     pub chunk_size: u64,
-    /// How many times a part cut off on its way, or finding the server busy, goes again.
+    /// How many times a part cut off on its way goes again.
     pub retries: u32,
-    /// How many milliseconds after that a part goes again.
+    /// How many milliseconds after that a part goes again, and after it found the server busy.
     pub retry_delay: u32,
+    /// For how many milliseconds a part goes again, every [`Self::retry_delay`], while the
+    /// server answers that it's still receiving another part of the file (`409 Conflict`).
+    /// Longer than the server waits for a part that stopped coming - `idle_timeout` of
+    /// `serwus::utils::chunked_upload::ChunkedUpload`, 60 s by default: a part cut off on its
+    /// way without the server knowing keeps the file that long.
+    pub busy_wait: u32,
+    /// After how many milliseconds of nothing moving in a part - no byte of it going up, no
+    /// answer coming - it's given up as cut off (`RequestBuilder::idle_timeout`). Shorter than
+    /// the server waits for a part that stopped coming, so that the browser gives it up first,
+    /// and longer than the server takes to check the whole file before it answers.
+    pub idle_timeout: u32,
     /// What [`ChunkedUpload::view`] says of a status. English by default
     /// ([`UploadStatus::message`]).
     pub message: Rc<dyn Fn(&UploadStatus) -> String>,
@@ -94,12 +147,16 @@ pub struct ChunkedUploadParams {
 }
 
 impl Default for ChunkedUploadParams {
-    /// Parts of 32 MiB, each sent again up to 3 times, 3 seconds after it was cut off.
+    /// Parts of 32 MiB, each sent again up to 3 times, 3 seconds after it was cut off, or every
+    /// 3 seconds for 2 minutes while the server is still receiving another one, and given up
+    /// after 30 seconds with nothing moving in it.
     fn default() -> Self {
         Self {
             chunk_size: 32 * 1024 * 1024,
             retries: 3,
             retry_delay: 3000,
+            busy_wait: 120_000,
+            idle_timeout: 30_000,
             message: Rc::new(UploadStatus::message),
             progress_css: css! {"
                 display: block;
@@ -124,17 +181,27 @@ type Follow = Rc<dyn Fn(String) -> Pin<Box<dyn Future<Output = ()>>>>;
 /// asking for JSON. Where a part belongs go in headers: [`CHUNK_ID`] - under which id the
 /// server collects the file, given by the server and missing in the first part,
 /// [`CHUNK_OFFSET`] and [`CHUNK_TOTAL`]. The content of the file stays in the browser, never
-/// going through the wasm, so it may have gigabytes.
+/// going through the wasm, so it may have gigabytes. The input takes one file: of more picked
+/// (`multiple`), only the first goes.
 ///
 /// The server answers a part with `{"id": "...", "received": 1024}` and the last one, as any
 /// form sent by an app, with the address it would redirect a browser to ([`FormRedirect`]),
 /// which `follow` does what it takes with - `serwus::utils::chunked_upload` and
-/// `serwus::server::form::form_redirect` answer so. A part cut off on its way, with no answer
-/// or an answer of a proxy without the server (502-504, 520-527), goes again from the same byte,
-/// and so does one the server answers with `409 Conflict`: it's still receiving another part of
-/// the file, f. ex. the one cut off. Another refusal, f. ex. `400` of a part that doesn't fit
-/// the file on the server, ends the upload: it starts anew from the first byte when the form is
-/// sent again.
+/// `serwus::server::form::form_redirect` answer so.
+///
+/// A part cut off on its way goes again from the same byte, up to
+/// [`ChunkedUploadParams::retries`] times: with no answer, with nothing moving in it for
+/// [`ChunkedUploadParams::idle_timeout`], or with an answer of a proxy without the server
+/// (502-504, 520-527). One the server answers with `409 Conflict` goes again for
+/// [`ChunkedUploadParams::busy_wait`]: the server is still receiving another part of the file,
+/// f. ex. the one cut off. The last part isn't sent again once it has wholly gone and no answer
+/// came, nor after a proxy gave up waiting for the server's answer (504, 524): the server may
+/// have taken the file, and would take it twice ([`UploadStatus::Unanswered`]). Another
+/// refusal, f. ex. `400` of a part that doesn't fit the file on the server, ends the upload: it
+/// starts anew from the first byte when the form is sent again.
+///
+/// The upload ends with the form: once it's gone from the page, no part goes any more and
+/// `follow` isn't called. The part on its way then still goes, until it's answered or given up.
 ///
 /// [`ChunkedUpload::view`] shows a bar and a message of how it goes, and
 /// [`ChunkedUpload::disabled`] keeps the button disabled meanwhile.
@@ -180,7 +247,9 @@ impl ChunkedUpload {
     /// at the moment of sending, and `follow` does with the address from the answer to the last
     /// part what a browser would do after a redirect.
     ///
-    /// With no file picked, or an empty one, the form goes at once, with what it has.
+    /// With no file picked, or an empty one, the form goes at once, with what it has. A submit
+    /// while the form is being sent is ignored. Dropping the handler, as the form does when it
+    /// leaves the page, ends the upload.
     pub fn handler<F, Fut>(
         &self,
         action: impl Into<String>,
@@ -215,19 +284,84 @@ impl ChunkedUpload {
     ) -> impl Fn() + 'static {
         let upload = self.clone();
         let target = Rc::new(Target { action, file_field });
+        // Its uploads hold it weakly: dropped with the handler, it ends them
+        let form = Rc::new(());
         move || {
             if transaction(|context| upload.status.get(context)).busy() {
                 return;
             }
             let file = input.files().into_iter().next();
-            get_driver().spawn(
-                upload
-                    .clone()
-                    .send(target.clone(), file, fields(), follow.clone()),
-            );
+            // Busy before the task starts, which is later, so that a second submit meanwhile
+            // is ignored
+            upload.status.set(match &file {
+                Some(file) if file.size() > 0 => UploadStatus::Sending {
+                    sent: 0,
+                    total: file.size(),
+                },
+                _ => UploadStatus::Submitting,
+            });
+            let task = Task {
+                upload: upload.clone(),
+                form: Rc::downgrade(&form),
+            };
+            get_driver().spawn(task.send(target.clone(), file, fields(), follow.clone()));
         }
     }
 
+    pub fn status(&self) -> Computed<UploadStatus> {
+        self.status.to_computed()
+    }
+
+    /// The `disabled` attribute of the button sending the form: there while the file goes.
+    pub fn disabled(&self) -> Computed<Option<String>> {
+        self.status
+            .map(|status| status.busy().then(|| "disabled".to_string()))
+    }
+
+    /// A bar of how much of the file has gone, and what [`ChunkedUploadParams::message`] says
+    /// of the status - nothing while nothing is being sent. The message is in a `role="status"`
+    /// region, there all the time, so that a screen reader reads out each new one.
+    pub fn view(&self) -> DomNode {
+        let params = self.params.clone();
+        let message = self.status.map(move |status| (params.message)(&status));
+        let paragraph = message
+            .map(|message| !message.is_empty())
+            .render_value_option({
+                let message = message.clone();
+                move |shown| shown.then(|| dom! { <p>{&message}</p> })
+            });
+
+        let hidden = self.status.map(|status| match status {
+            UploadStatus::Sending { .. } | UploadStatus::Checking => None,
+            _ => Some("display: none".to_string()),
+        });
+        // Without them, while the server checks the file, the bar shows it's busy
+        let max = self.status.map(|status| match status {
+            UploadStatus::Sending { total, .. } => Some(total.to_string()),
+            _ => None,
+        });
+        let value = self.status.map(|status| match status {
+            UploadStatus::Sending { sent, .. } => Some(sent.to_string()),
+            _ => None,
+        });
+        let css = self.params.progress_css.clone();
+
+        dom! {
+            <div>
+                <progress {css} style={hidden} {max} {value} />
+                <div role="status">{paragraph}</div>
+            </div>
+        }
+    }
+}
+
+/// One upload, of the form whose handler started it.
+struct Task {
+    upload: ChunkedUpload,
+    form: Weak<()>,
+}
+
+impl Task {
     async fn send(
         self,
         target: Rc<Target>,
@@ -247,95 +381,103 @@ impl ChunkedUpload {
                     Some(file) => form.file(&target.file_field, file),
                     None => form,
                 };
-                let answer = self
-                    .part(&target.action, form, None::<(Place, fn(UploadProgress))>)
-                    .await;
-                return self.finish(answer, follow).await;
+                let answer = self.part(&target.action, form, None).await;
+                if self.abandoned() {
+                    return;
+                }
+                return self.finish(answer, &follow).await;
             }
         };
 
         let total = file.size();
-        let chunk_size = self.params.chunk_size.max(1);
+        let chunk_size = self.upload.params.chunk_size.max(1);
         let mut id = String::new();
         let mut offset = 0;
-        self.status.set(UploadStatus::Sending { sent: 0, total });
 
         loop {
-            let end = (offset + chunk_size).min(total);
-            let mut attempt = 0;
-            let answer = loop {
-                let part = form
-                    .clone()
-                    .file_slice(&target.file_field, &file, offset..end);
-                let place = Place {
-                    id: &id,
-                    offset,
-                    total,
-                };
-                let progress = self.progress(offset, end, total);
-                match self
-                    .part(&target.action, part, Some((place, progress)))
-                    .await
-                {
-                    Answer::Broken | Answer::Busy if attempt < self.params.retries => {
-                        attempt += 1;
-                        self.status.set(UploadStatus::Retrying { attempt });
-                        get_driver().sleep(self.params.retry_delay).await;
-                    }
-                    answer => break answer,
-                }
+            let place = Place {
+                id: &id,
+                offset,
+                end: (offset + chunk_size).min(total),
+                total,
             };
-
+            let Some(answer) = self.part_of(&target, &form, &file, &place).await else {
+                return;
+            };
             match answer {
-                Answer::Part { id: next, received } if end < total && received == end => {
+                Answer::Part { id: next, received }
+                    if place.end < total && received == place.end =>
+                {
+                    offset = place.end;
                     id = next;
-                    offset = end;
                 }
-                Answer::Part { .. } => {
-                    self.status.set(UploadStatus::Refused { status: 200 });
-                    return;
-                }
-                answer => return self.finish(answer, follow).await,
+                answer => return self.finish(answer, &follow).await,
             }
         }
     }
 
-    /// What tells the status how much of the part from `offset` to `end` of the file's `total`
-    /// has gone. The last part gone whole, the server checks the file.
-    fn progress(&self, offset: u64, end: u64, total: u64) -> impl Fn(UploadProgress) + 'static {
-        let status = self.status.clone();
-        move |progress: UploadProgress| {
-            let sent = offset + progress.sent.min(end - offset);
-            if end == total && progress.sent >= progress.total {
-                status.set(UploadStatus::Checking);
-            } else {
-                status.set(UploadStatus::Sending { sent, total });
-            }
-        }
-    }
-
-    async fn finish(&self, answer: Answer, follow: Follow) {
-        match answer {
-            Answer::Location(location) => {
-                follow(location).await;
-                self.status.set(UploadStatus::Idle);
-            }
-            Answer::Part { .. } => self.status.set(UploadStatus::Refused { status: 200 }),
-            Answer::Refused(status) => self.status.set(UploadStatus::Refused { status }),
-            Answer::Broken | Answer::Busy => self.status.set(UploadStatus::Broken),
-        }
-    }
-
-    /// One form to `action`, asking for JSON: a part, where `part` says, or the whole form.
-    async fn part(
+    /// The part of `file` at `place`, sent again while it's cut off or finds the server busy, as
+    /// long as it may: what the server answered at last, or nothing once the form left the page.
+    async fn part_of(
         &self,
-        action: &str,
-        form: FormBody,
-        part: Option<(Place<'_>, impl Fn(UploadProgress) + 'static)>,
-    ) -> Answer {
-        let request = RequestBuilder::post(action).set_header("Accept", "application/json");
-        let request = match part {
-            Some((place, progress)) => {
+        target: &Target,
+        form: &FormBody,
+        file: &BrowserFile,
+        place: &Place<'_>,
+    ) -> Option<Answer> {
+        let params = &self.upload.params;
+        let last = place.end == place.total;
+        let mut cut_off = 0;
+        let mut busy = 0;
+        let mut busy_since = None;
+
+        loop {
+            let part = form
+                .clone()
+                .file_slice(&target.file_field, file, place.offset..place.end);
+            let answer = self.part(&target.action, part, Some(place)).await;
+            if self.abandoned() {
+                return None;
+            }
+
+            let answer = match answer {
+                // The server may have taken the file, and would take it again
+                Answer::Lost if last && self.whole_gone() => Answer::Unanswered,
+                Answer::Late if last => Answer::Unanswered,
+                answer => answer,
+            };
+            match answer {
+                Answer::Lost | Answer::Late | Answer::Broken if cut_off < params.retries => {
+                    cut_off += 1;
+                    self.set(UploadStatus::Retrying { attempt: cut_off });
+                }
+                Answer::Busy
+                    if busy_since
+                        .get_or_insert_with(|| get_driver().now())
+                        .elapsed()
+                        < u64::from(params.busy_wait) =>
+                {
+                    busy += 1;
+                    self.set(UploadStatus::Waiting { attempt: busy });
+                }
+                answer => return Some(answer),
+            }
+
+            get_driver().sleep(params.retry_delay).await;
+            if self.abandoned() {
+                return None;
+            }
+        }
+    }
+
+    /// One form to `action`, asking for JSON: a part, where `place` says, or the whole form.
+    async fn part(&self, action: &str, form: FormBody, place: Option<&Place<'_>>) -> Answer {
+        let idle_timeout = Duration::from_millis(u64::from(self.upload.params.idle_timeout));
+        let request = RequestBuilder::post(action)
+            .set_header("Accept", "application/json")
+            .idle_timeout(idle_timeout);
+        let request = match place {
+            Some(place) => {
                 let request = match place.id {
                     "" => request,
                     id => request.set_header(CHUNK_ID, id),
@@ -343,64 +485,88 @@ impl ChunkedUpload {
                 request
                     .set_header(CHUNK_OFFSET, place.offset.to_string())
                     .set_header(CHUNK_TOTAL, place.total.to_string())
-                    .on_upload_progress(progress)
+                    .on_upload_progress(self.progress(place))
             }
             None => request,
         };
 
         let response = request.body_form(form).call().await;
         match response.status() {
-            None => Answer::Broken,
+            None => Answer::Lost,
+            Some(504 | 524) => Answer::Late,
             Some(status) if is_broken(status) => Answer::Broken,
             Some(409) => Answer::Busy,
             Some(200) => response
                 .into(|_, body| Some(Ok(Answer::of(body))))
-                .unwrap_or(Answer::Refused(200)),
+                .unwrap_or(Answer::Unexpected),
             Some(status) => Answer::Refused(status),
         }
     }
 
-    pub fn status(&self) -> Computed<UploadStatus> {
-        self.status.to_computed()
+    /// What tells the status how much of the part at `place` has gone. The last part gone
+    /// whole, the server checks the file.
+    fn progress(&self, place: &Place<'_>) -> impl Fn(UploadProgress) + 'static {
+        let Place {
+            offset, end, total, ..
+        } = *place;
+        let status = self.upload.status.clone();
+        let form = self.form.clone();
+        move |progress: UploadProgress| {
+            if form.strong_count() == 0 {
+                return;
+            }
+            let whole = progress.total > 0 && progress.sent >= progress.total;
+            if end == total && whole {
+                status.set(UploadStatus::Checking);
+            } else {
+                let sent = offset + progress.sent.min(end - offset);
+                status.set(UploadStatus::Sending { sent, total });
+            }
+        }
     }
 
-    /// The `disabled` attribute of the button sending the form: there while the file goes.
-    pub fn disabled(&self) -> Computed<Option<String>> {
-        self.status
-            .map(|status| status.busy().then(|| "disabled".to_string()))
+    /// Whether the whole last part has gone, as its progress told.
+    fn whole_gone(&self) -> bool {
+        transaction(|context| self.upload.status.get(context)) == UploadStatus::Checking
     }
 
-    /// A bar of how much of the file has gone, and what [`ChunkedUploadParams::message`] says
-    /// of the status - nothing while nothing is being sent.
-    pub fn view(&self) -> DomNode {
-        let params = self.params.clone();
-        self.status.render_value_option(move |status| {
-            let message = (params.message)(&status);
-            let css = params.progress_css.clone();
-            let bar = match status {
-                UploadStatus::Sending { sent, total } => Some(dom! {
-                    <progress {css} max={total.to_string()} value={sent.to_string()} />
-                }),
-                UploadStatus::Checking => Some(dom! { <progress {css} /> }),
-                _ => None,
-            };
-            (status != UploadStatus::Idle).then(|| {
-                dom! {
-                    <div>
-                        {..bar}
-                        <p role="status">{message}</p>
-                    </div>
-                }
-            })
-        })
+    async fn finish(&self, answer: Answer, follow: &Follow) {
+        let status = match answer {
+            Answer::Location(location) => {
+                follow(location).await;
+                UploadStatus::Idle
+            }
+            Answer::Part { .. } | Answer::Unexpected => UploadStatus::Unexpected,
+            Answer::Refused(status) => UploadStatus::Refused { status },
+            Answer::Lost | Answer::Late | Answer::Broken => UploadStatus::Broken,
+            Answer::Busy => UploadStatus::ServerBusy,
+            Answer::Unanswered => UploadStatus::Unanswered,
+        };
+        self.set(status);
+    }
+
+    fn set(&self, status: UploadStatus) {
+        self.upload.status.set(status);
+    }
+
+    /// Whether the form has left the page, which ends the upload: then the status is back at
+    /// idle, for the form shown again with it.
+    fn abandoned(&self) -> bool {
+        let gone = self.form.strong_count() == 0;
+        if gone {
+            self.set(UploadStatus::Idle);
+        }
+        gone
     }
 }
 
 /// Where a part belongs in the file, as its headers tell the server.
+#[derive(Clone, Copy)]
 struct Place<'a> {
     /// Empty in the first part.
     id: &'a str,
     offset: u64,
+    end: u64,
     total: u64,
 }
 
@@ -421,10 +587,18 @@ enum Answer {
         received: u64,
     },
     Refused(u32),
-    /// No answer, or one of a proxy without the server.
+    /// `200` with neither of the above.
+    Unexpected,
+    /// No answer: cut off on its way, or nothing moved in it for a while.
+    Lost,
+    /// An answer of a proxy which gave up waiting for the server's: the server got the form.
+    Late,
+    /// An answer of a proxy without the server.
     Broken,
     /// The server is still receiving another part of the file.
     Busy,
+    /// The last part gone whole, or late, with no answer of the server.
+    Unanswered,
 }
 
 #[derive(AutoJsJson)]
@@ -440,7 +614,7 @@ impl Answer {
         }
         match body.into::<PartAnswer>() {
             Ok(PartAnswer { id, received }) => Self::Part { id, received },
-            Err(_) => Self::Refused(200),
+            Err(_) => Self::Unexpected,
         }
     }
 }
@@ -483,10 +657,10 @@ mod tests {
             Answer::Location("/notes/?added".to_string())
         );
 
-        assert_eq!(Answer::of(json(JsJson::True)), Answer::Refused(200));
+        assert_eq!(Answer::of(json(JsJson::True)), Answer::Unexpected);
         assert_eq!(
             Answer::of(ResponseBody::Text("<html>".to_string())),
-            Answer::Refused(200)
+            Answer::Unexpected
         );
     }
 
@@ -510,18 +684,42 @@ mod tests {
             sending.message(),
             "Uploading: 30% (3 MB of 10 MB). Don't close the tab."
         );
-        assert_eq!(amount(1500), "2 KB");
         assert_eq!(percent(0, 0), 0, "an empty file doesn't divide by zero");
         assert_eq!(UploadStatus::Idle.message(), "");
     }
 
     #[test]
-    fn busy_while_the_file_goes() {
+    fn amounts_in_the_unit_of_the_total() {
+        let amounts = |sent, total| {
+            let (sent, total) = amounts(sent, total);
+            format!("{sent} of {total}")
+        };
+        assert_eq!(
+            amounts(1024 * 1024 - 1, 1024 * 1024),
+            "1023 KB of 1024 KB",
+            "the same unit, both rounded down"
+        );
+        assert_eq!(amounts(4 * 1024 * 1024 - 1, 40 << 20), "3 MB of 40 MB");
+        assert_eq!(amounts(1500, 30_000), "1 KB of 29 KB");
+        assert_eq!(amounts(500, 9000), "500 B of 9000 B");
+    }
+
+    #[test]
+    fn busy_while_the_form_goes() {
+        assert!(UploadStatus::Submitting.busy());
         assert!(UploadStatus::Sending { sent: 0, total: 1 }.busy());
         assert!(UploadStatus::Retrying { attempt: 1 }.busy());
+        assert!(UploadStatus::Waiting { attempt: 1 }.busy());
         assert!(UploadStatus::Checking.busy());
-        assert!(!UploadStatus::Idle.busy());
-        assert!(!UploadStatus::Broken.busy());
-        assert!(!UploadStatus::Refused { status: 413 }.busy());
+        for done in [
+            UploadStatus::Idle,
+            UploadStatus::Refused { status: 413 },
+            UploadStatus::Unexpected,
+            UploadStatus::Broken,
+            UploadStatus::ServerBusy,
+            UploadStatus::Unanswered,
+        ] {
+            assert!(!done.busy(), "{done:?}");
+        }
     }
 }
