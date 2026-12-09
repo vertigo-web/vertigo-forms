@@ -1,9 +1,11 @@
 use std::{cell::Cell, rc::Rc};
 
 use vertigo::{
-    AttrGroup, ClickEvent, Computed, Css, DomNode, KeyDownEvent, PointerEvent, PointerType, Value,
-    WheelEvent, bind, component, css, dom, get_driver,
+    AttrGroup, ClickEvent, Computed, Css, DomNode, DropResource, KeyDownEvent, PointerEvent,
+    PointerType, Value, WheelEvent, bind, component, css, dom, get_driver,
 };
+
+use crate::window_stack::{Opened, is_top, next_number};
 
 /// A photo of [`PhotoGallery`] and [`PhotoPopup`].
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -81,6 +83,11 @@ impl Default for PhotoPopupParams {
 /// last back to the first. Two fingers still zoom the page. Closed, the popup gives the focus back
 /// to the element that had it when the popup opened, f. ex. the thumbnail of [`PhotoGallery`].
 ///
+/// While the popup is open, the page under it doesn't scroll. It may open from the content of
+/// a [`Modal`](crate::Modal), f. ex. a [`PhotoGallery`] in it, and is then on top of it, as
+/// a `Modal` opened from another: Escape closes the popup, not the window under it, and the keys
+/// go to the one on top of the two.
+///
 /// The layer has `position: fixed`, so no ancestor of the component may have a `transform` or
 /// a `filter`, which would make it fixed to that ancestor instead of the window.
 ///
@@ -118,6 +125,7 @@ fn render_overlay(
 ) -> DomNode {
     // Before the popup takes the focus, which it does once it's on the page
     let focus_back = get_driver().remember_focus();
+    let number = next_number();
     let count = photos.len();
     let photo = {
         let photos = photos.clone();
@@ -137,7 +145,12 @@ fn render_overlay(
     )));
     let next = bind!(shown, || shown.change(|shown| step(shown, count, 1)));
 
+    // The keys of the page, wherever the focus is, while the popup is the window on top: not
+    // those of a `Modal` it was opened from, which hears them first, nor of one opened over it
     let on_key_down = bind!(close, previous, next, |event: KeyDownEvent| {
+        if !is_top(number) {
+            return false;
+        }
         match event.key.as_str() {
             "Escape" => close(),
             "ArrowLeft" if count > 1 => previous(),
@@ -263,7 +276,9 @@ fn render_overlay(
             {..counter}
         </div>
     };
-    // The focus, gone with the popup, goes back, f. ex. to the thumbnail that opened it
+    // The popup is the window on top, keeping the page from scrolling, as long as it's there.
+    // Then the focus, gone with it, goes back, f. ex. to the thumbnail that opened it
+    overlay.append_drop_resource(DropResource::from_struct(Opened::new(number)));
     overlay.append_drop_resource(focus_back);
     overlay
 }

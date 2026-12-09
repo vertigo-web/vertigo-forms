@@ -1,5 +1,5 @@
-//! Story "Photo Popup": `PhotoGallery` of three photos, and one of a single photo with
-//! custom labels.
+//! Story "Photo Popup": `PhotoGallery` of three photos, one of a single photo with custom
+//! labels, and one of two photos in a `Modal`.
 
 use thirtyfour::common::command::{Actions, Command};
 use vertigo_forms_e2e::prelude::*;
@@ -12,6 +12,11 @@ fn dialog() -> By {
 
 fn thumbnail(number: u32) -> By {
     By::XPath(format!("//a/img[@alt='Photo {number}']"))
+}
+
+/// The layer of the popup over the whole page, with the photo: not a `Modal` it opened from.
+fn popup() -> By {
+    By::XPath(format!("{DIALOG}[img]"))
 }
 
 fn photo() -> By {
@@ -115,7 +120,7 @@ async fn swipe_with(
 /// Offset from the center of the popup to near its top left corner, where there's no photo nor
 /// button.
 async fn corner(ctx: &Ctx) -> Result<(i64, i64)> {
-    let rect = ctx.find(dialog()).await?.rect().await?;
+    let rect = ctx.find(popup()).await?.rect().await?;
     Ok((
         (10.0 - rect.width / 2.0) as i64,
         (10.0 - rect.height / 2.0) as i64,
@@ -140,10 +145,15 @@ pub async fn thumbnail_opens_its_photo(ctx: Ctx) -> Result<()> {
         .js("return document.activeElement.getAttribute('role')")
         .await?;
     ensure!(focused == json!("dialog"), "focus on {focused}");
+    ensure!(ctx.page_overflow().await? == "hidden", "the page scrolls");
 
     // Closed, it gives the focus back to the thumbnail
     ctx.find(dialog_button("Close")).await?.click().await?;
     ctx.wait_for_none(dialog()).await?;
+    ensure!(
+        ctx.page_overflow().await?.is_empty(),
+        "the page still locked"
+    );
     wait_for_focus_on_thumbnail(&ctx, 2).await
 }
 
@@ -245,6 +255,51 @@ pub async fn single_photo_has_no_browsing(ctx: Ctx) -> Result<()> {
         .click()
         .await?;
     ctx.wait_for_none(dialog()).await
+}
+
+/// A photo of a gallery in a `Modal` opens over the window, with the arrow keys going through the
+/// photos. Escape closes the photo, giving the focus back to its thumbnail, and not the window,
+/// which keeps the page from scrolling till Escape closes it too. A click beside the photo too
+/// closes the photo alone.
+pub async fn escape_closes_the_photo_over_a_modal_not_the_modal(ctx: Ctx) -> Result<()> {
+    open_story(&ctx).await?;
+    ctx.click_button("Show the album").await?;
+    let album = By::XPath(format!("{DIALOG}[h2='The album']"));
+    ctx.find(album.clone()).await?;
+    click_thumbnail(&ctx, 5).await?;
+    wait_for_photo(&ctx, 5).await?;
+    ctx.wait_for_text_of(counter(), "1 / 2").await?;
+    press(&ctx, Key::Right).await?;
+    wait_for_photo(&ctx, 6).await?;
+
+    press(&ctx, Key::Escape).await?;
+    ctx.wait_for_none(photo()).await?;
+    ctx.find(album.clone()).await?;
+    wait_for_focus_on_thumbnail(&ctx, 5).await?;
+    ensure!(
+        ctx.page_overflow().await? == "hidden",
+        "the page scrolls under the album"
+    );
+
+    click_thumbnail(&ctx, 6).await?;
+    wait_for_photo(&ctx, 6).await?;
+    let (x, y) = corner(&ctx).await?;
+    let layer = ctx.find(popup()).await?;
+    ctx.action_chain()
+        .move_to_element_with_offset(&layer, x, y)
+        .click()
+        .perform()
+        .await?;
+    ctx.wait_for_none(photo()).await?;
+    ctx.find(album).await?;
+
+    press(&ctx, Key::Escape).await?;
+    ctx.wait_for_none(dialog()).await?;
+    ensure!(
+        ctx.page_overflow().await?.is_empty(),
+        "the page still locked"
+    );
+    Ok(())
 }
 
 /// Before the app starts, for search engines and with a modifier key, a thumbnail is a link to

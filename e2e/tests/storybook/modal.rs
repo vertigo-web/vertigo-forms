@@ -62,14 +62,6 @@ async fn wait_for_focus(ctx: &Ctx, expected: &str) -> Result<()> {
     .await
 }
 
-/// The `overflow` the page has in its own style, which the window sets while it is open.
-async fn page_overflow(ctx: &Ctx) -> Result<String> {
-    let overflow = ctx
-        .js("return document.documentElement.style.overflow")
-        .await?;
-    Ok(overflow.as_str().unwrap_or_default().to_string())
-}
-
 /// The button opens the window, named by its title, with the keyboard in it and the page under
 /// it kept from scrolling; Escape closes it, giving the focus back to the button.
 pub async fn button_opens_window_named_by_its_title(ctx: Ctx) -> Result<()> {
@@ -84,12 +76,12 @@ pub async fn button_opens_window_named_by_its_title(ctx: Ctx) -> Result<()> {
     let named = ctx.find(By::Id(&title)).await?.text().await?;
     ensure!(named == "The cat", "named {named:?}");
     wait_for_focus(&ctx, "dialog").await?;
-    ensure!(page_overflow(&ctx).await? == "hidden", "the page scrolls");
+    ensure!(ctx.page_overflow().await? == "hidden", "the page scrolls");
 
     press(&ctx, Key::Escape).await?;
     ctx.wait_for_none(dialog()).await?;
     ensure!(
-        page_overflow(&ctx).await?.is_empty(),
+        ctx.page_overflow().await?.is_empty(),
         "the page still locked"
     );
     wait_for_focus(&ctx, "Show the cat").await
@@ -144,7 +136,7 @@ pub async fn press_in_window_let_go_beside_stays_open(ctx: Ctx) -> Result<()> {
         .await?;
     // A click closes it at once, so a window still there now stays
     ctx.find(dialog()).await?;
-    ensure!(page_overflow(&ctx).await? == "hidden", "the page scrolls");
+    ensure!(ctx.page_overflow().await? == "hidden", "the page scrolls");
     Ok(())
 }
 
@@ -176,12 +168,12 @@ pub async fn escape_closes_the_window_on_top(ctx: Ctx) -> Result<()> {
     ctx.find(By::XPath(format!("{DIALOG}[h2='The cat']")))
         .await?;
     wait_for_focus(&ctx, "Pet").await?;
-    ensure!(page_overflow(&ctx).await? == "hidden", "the page scrolls");
+    ensure!(ctx.page_overflow().await? == "hidden", "the page scrolls");
 
     press(&ctx, Key::Escape).await?;
     ctx.wait_for_none(dialog()).await?;
     ensure!(
-        page_overflow(&ctx).await?.is_empty(),
+        ctx.page_overflow().await?.is_empty(),
         "the page still locked"
     );
     wait_for_focus(&ctx, "Show the cat").await
