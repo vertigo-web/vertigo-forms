@@ -6,12 +6,16 @@
 ### Added
 
 * `Suggest` - a text field of the app with suggestions from a source of the app, f. ex.
-  a server, asked a while after the last key, the answer to an older question dropped. A combobox:
-  the arrows, Enter (or other keys of `SuggestParams::enter_keys`), Escape and the mouse, with
-  `aria-activedescendant`. Without JavaScript it's the plain field. `SuggestParams` set the
-  delay, the length typed before asking, the keys and the look, and the text of the field can
-  be kept in a `Value` of the app (`Suggest::with_query`). `SuggestParams::for_stylesheet` is
-  for a list styled by a stylesheet of the app.
+  a server, asked a while after the last key, the answer to an older question dropped, and
+  a question still waiting when the field leaves the page not asked. A combobox: the arrows,
+  Enter (or other keys of `SuggestParams::enter_keys`), Escape and the mouse, with
+  `aria-activedescendant`, the highlighted suggestion kept in view and on the same one when the
+  answer comes. The keys of an input method, f. ex. Enter confirming a word written in Japanese,
+  are left to it. Without JavaScript it's the plain field, with the browser's own suggestions.
+  `SuggestParams` set the delay, the length typed before asking, the keys and the look, and the
+  text of the field can be kept in a `Value` of the app (`Suggest::with_query`), also what was
+  typed before the app started. `SuggestParams::for_stylesheet` is for a list styled by
+  a stylesheet of the app.
 * `ChunkedUpload` - a plain form with a file, which the browser posts whole without JavaScript,
   sent by the app in parts of `ChunkedUploadParams::chunk_size`, f. ex. for a proxy taking only
   so much in one request. The content of the file stays in the browser. A part cut off, or with
@@ -40,6 +44,7 @@
 
 ### Changed
 
+* Updated to vertigo 0.15.2
 * `Modal` takes its `title` as `Computed<String>`, so it may change while the window is open, f. ex.
   with what the window shows. `title="..."` and `title={a_string}` read as before
 

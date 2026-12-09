@@ -30,7 +30,7 @@ mod with_stable_loader;
 use vertigo_forms_e2e::{browser_tests, prelude::*};
 
 fn main() {
-    let mut tests = browser_tests![
+    let tests = browser_tests![
         shell::every_story_opens_from_its_path,
         shell::server_renders_the_story_of_the_path,
         shell::tabs_switch_stories_in_app,
@@ -96,12 +96,21 @@ fn main() {
         suggest::enter_without_a_highlight_goes_to_the_app,
         suggest::escape_and_leaving_close_the_list,
         suggest::chosen_ones_are_gone_from_the_list,
+        suggest::enter_done_by_the_app_closes_the_list,
+        suggest::a_new_answer_keeps_the_highlight_on_its_suggestion,
+        suggest::a_press_on_the_list_keeps_the_focus_in_the_field,
+        suggest::arrows_keep_the_highlighted_suggestion_in_view,
+        suggest::text_typed_before_the_app_started_is_cleared_by_it,
+        suggest::only_the_main_button_picks,
+        suggest::the_server_renders_a_plain_field,
+        suggest::a_field_taken_away_asks_nothing,
         submit::fields_go_as_json_and_the_page_stays,
         submit::button_is_disabled_while_sending,
         submit::second_submit_while_sending_is_ignored,
         submit::select_all_checks_all_and_then_none,
         submit::browser_posts_the_form_without_the_app,
         submit::failure_shows_message_and_keeps_the_text,
+        submit::what_the_visitor_did_before_the_app_started_is_sent,
         chunked_upload::file_goes_in_parts_and_the_page_stays,
         chunked_upload::second_submit_while_sending_is_ignored,
         chunked_upload::form_without_a_file_goes_once,
@@ -153,13 +162,6 @@ fn main() {
     ];
     // A test of a known, not yet fixed bug goes to
     // `tests.extend(known_failures(browser_tests![...]))` (see README).
-    tests.extend(known_failures(browser_tests![
-        // vertigo's hydration sets `value` and `checked` of the fields it adopts to what the
-        // server rendered, so what was typed or clicked before the app started is gone. Fixed
-        // on vertigo's branch `hydration-keeps-fields`: once it's in master, this test goes
-        // to the list above.
-        submit::what_the_visitor_did_before_the_app_started_is_sent,
-    ]));
 
     run_suite("storybook", tests);
 }

@@ -2,11 +2,11 @@ use std::{
     cell::{Cell, RefCell},
     future::Future,
     pin::Pin,
-    rc::Rc,
+    rc::{Rc, Weak},
 };
 
 use vertigo::{
-    Computed, Context, Css, DomElement, DomElementRef, DomNode, KeyboardEvent, Value, css,
+    Computed, Context, Css, DomElement, DomElementRef, DomNode, JsJson, KeyboardEvent, Value, css,
     dom_element, get_driver, js, transaction,
 };
 
@@ -32,8 +32,9 @@ pub struct SuggestParams {
     pub list_css: Css,
     /// A class of the list, f. ex. for a stylesheet of the app.
     pub list_class: Option<String>,
-    /// How an item looks, and how the highlighted one, `aria-selected="true"`, looks besides.
+    /// How an item looks.
     pub item_css: Css,
+    /// How the highlighted item, `aria-selected="true"`, looks besides.
     pub active_item_css: Css,
 }
 
@@ -104,11 +105,13 @@ type Hook<T> = Box<dyn Fn(&Suggest<T>)>;
 /// a combobox. The suggestions are asked for a while after the last key
 /// ([`SuggestParams::delay`]), and the answer to an older question than the last one is dropped.
 /// A suggestion is chosen with a click, or with the arrows and Enter, and goes to
-/// [`Suggest::on_pick`]; Escape and leaving the field close the list.
+/// [`Suggest::on_pick`]; Escape and leaving the field close the list. The keys of an input
+/// method, f. ex. Enter confirming a word written in Japanese, are left to it.
 ///
 /// The field is the app's `<input>`, given to [`Suggest::input`] with its `name` and the rest,
-/// so without JavaScript, or before the app starts, it's a plain field of the form. The list
-/// is [`Suggest::list`], with the items rendered by the app.
+/// so without JavaScript, or before the app starts, it's a plain field of the form, with the
+/// browser's own suggestions. The list is [`Suggest::list`], with the items rendered by the
+/// app. A question still waiting when the field leaves the page isn't asked.
 ///
 /// ```
 /// use vertigo::{dom, dom_element, get_driver};
@@ -198,7 +201,8 @@ impl<T: Clone + PartialEq + 'static> Suggest<T> {
 
     /// What an enter key ([`SuggestParams::enter_keys`]) does with no suggestion highlighted,
     /// given the text in the field; `true` when it's done with the key, so that the browser
-    /// doesn't send the form. Without it the key does what it does in a plain field.
+    /// doesn't send the form, and the list closes. Without it the key does what it does in a
+    /// plain field.
     #[must_use]
     pub fn on_enter(self, enter: impl Fn(&Suggest<T>, String) -> bool + 'static) -> Self {
         *self.inner.on_enter.borrow_mut() = Some(Box::new(enter));
@@ -206,7 +210,7 @@ impl<T: Clone + PartialEq + 'static> Suggest<T> {
     }
 
     /// What typing does besides asking for suggestions, f. ex. forgets what the app knew of the
-    /// text before.
+    /// text before. The question is asked after it, also when it closes the list.
     #[must_use]
     pub fn on_type(self, typed: impl Fn(&Suggest<T>) + 'static) -> Self {
         *self.inner.on_type.borrow_mut() = Some(Box::new(typed));
@@ -220,7 +224,8 @@ impl<T: Clone + PartialEq + 'static> Suggest<T> {
         self
     }
 
-    /// The text in the field. Setting it changes the field, without asking for suggestions.
+    /// The text in the field. Setting it changes the field, without asking for suggestions;
+    /// the list stays as it is, [`Suggest::close`] closes it.
     pub fn query(&self) -> Value<String> {
         self.inner.core.query()
     }
@@ -254,16 +259,19 @@ impl<T: Clone + PartialEq + 'static> Suggest<T> {
     /// `field`, an `<input>` of the app with its name and the rest, as the field of this: its
     /// text follows [`Suggest::query`], and it asks for suggestions as it's typed in.
     pub fn input(&self, field: DomElement) -> DomElement {
-        let expanded = Computed::from({
+        // Held by the field's listeners alone: once the field leaves the page, a question still
+        // waiting isn't asked. A field taken away keeps the focus, so no blur tells it.
+        let present = Rc::new(());
+        let empty = Computed::from({
             let suggest = self.clone();
             move |context| suggest.suggestions(context).is_empty()
         });
         self.inner
             .core
-            .combobox(field, expanded)
+            .combobox(field, empty)
             .on_input({
                 let suggest = self.clone();
-                move |text: String| suggest.typed(text)
+                move |text: String| suggest.typed(text, Rc::downgrade(&present))
             })
             .on_key_down({
                 let suggest = self.clone();
@@ -280,59 +288,81 @@ impl<T: Clone + PartialEq + 'static> Suggest<T> {
 
     /// The list of the suggestions, each rendered by `item` - nothing while there are none.
     pub fn list(&self, item: impl Fn(&T) -> DomNode + 'static) -> DomNode {
-        let shown = Computed::from({
-            let suggest = self.clone();
-            move |context| {
-                (
-                    suggest.suggestions(context),
-                    suggest.inner.core.active.get(context),
-                )
-            }
-        });
         let suggest = self.clone();
-        shown.render_value_option(move |(list, active)| {
-            if list.is_empty() {
-                return None;
-            }
-            let core = &suggest.inner.core;
-            let items = list.iter().cloned().enumerate().map(|(index, entry)| {
-                let content = item(&entry);
-                // On the press, not the click: the field doesn't lose the focus, so the list
-                // doesn't close before the choice gets through
-                let pick = {
-                    let suggest = suggest.clone();
-                    move || {
-                        suggest.pick(entry.clone());
-                        true
-                    }
-                };
-                core.item(index, Some(index) == active, content)
-                    .on_mouse_down(pick)
-                    .into()
-            });
-            Some(core.listbox(items.collect()))
-        })
+        // Rendered anew for new suggestions only: the highlight moves within the list, which
+        // rendered anew would scroll back to the top
+        self.inner
+            .found
+            .to_computed()
+            .render_value_option(move |list| {
+                let core = &suggest.inner.core;
+                if list.is_empty() {
+                    core.items.borrow_mut().clear();
+                    return None;
+                }
+                let items = list
+                    .iter()
+                    .cloned()
+                    .enumerate()
+                    .map(|(index, entry)| {
+                        let content = item(&entry);
+                        // A click, which only the main button gives; the list keeps the focus in
+                        // the field from the press on, so the list is still there for it
+                        let pick = {
+                            let suggest = suggest.clone();
+                            move |_| suggest.pick(entry.clone())
+                        };
+                        core.item(index, content).on_click(pick)
+                    })
+                    .collect::<Vec<_>>();
+                *core.items.borrow_mut() = items.iter().map(DomElement::get_ref).collect();
+                Some(core.listbox(items))
+            })
     }
 
-    fn typed(&self, text: String) {
-        let question = self.inner.core.typed(text);
-        self.hook(&self.inner.on_type);
-        let Some((text, generation)) = question else {
+    fn typed(&self, text: String, present: Weak<()>) {
+        let Some((text, generation)) = self.ask(text) else {
             self.inner.found.set(Rc::default());
             return;
         };
         let suggest = self.clone();
         get_driver().spawn(async move {
             let core = &suggest.inner.core;
-            if !core.waited(generation).await {
+            if !core.waited(generation).await || present.strong_count() == 0 {
                 return;
             }
             let found = (suggest.inner.source)(text).await;
             if core.is_last(generation)
                 && let Some(found) = found
             {
-                suggest.inner.found.set(Rc::new(found));
+                suggest.answered(found);
             }
+        });
+    }
+
+    /// The text typed, after [`Suggest::on_type`]: the question to ask about, with its number,
+    /// if it's long enough. Numbered after the hook, so that the hook closing the list doesn't
+    /// drop it.
+    fn ask(&self, text: String) -> Option<(String, u64)> {
+        let core = &self.inner.core;
+        core.typed(text);
+        self.hook(&self.inner.on_type);
+        let generation = core.next_generation();
+        core.question().map(|question| (question, generation))
+    }
+
+    /// The suggestions of the last question: the highlight stays on the one it was on, if it's
+    /// among them, and isn't moved to another one in its place.
+    fn answered(&self, found: Vec<T>) {
+        let core = &self.inner.core;
+        let active = transaction(|context| {
+            let index = core.active.get(context)?;
+            let highlighted = self.inner.found.get(context).get(index)?.clone();
+            found.iter().position(|entry| *entry == highlighted)
+        });
+        transaction(|_| {
+            self.inner.found.set(Rc::new(found));
+            core.active.set(active);
         });
     }
 
@@ -362,10 +392,15 @@ impl<T: Clone + PartialEq + 'static> Suggest<T> {
             return true;
         }
         // the app's callbacks don't change after the builder, so it's borrowed while they run
-        match self.inner.on_enter.borrow().as_ref() {
+        let done = match self.inner.on_enter.borrow().as_ref() {
             Some(enter) => enter(self, core.text()),
             None => false,
+        };
+        // The app may have changed the text, which the list was for
+        if done {
+            self.close();
         }
+        done
     }
 
     fn pick(&self, entry: T) {
@@ -399,6 +434,8 @@ struct Core {
     /// The number of the last question - the answer to an older one is dropped.
     generation: Cell<u64>,
     field: RefCell<Option<DomElementRef>>,
+    /// The items of the list shown, to scroll the highlighted one into view.
+    items: RefCell<Vec<DomElementRef>>,
 }
 
 impl Core {
@@ -409,6 +446,7 @@ impl Core {
             active: Value::default(),
             generation: Cell::new(0),
             field: RefCell::new(None),
+            items: RefCell::new(Vec::new()),
         }
     }
 
@@ -451,31 +489,49 @@ impl Core {
 
     /// The field as a combobox; `empty` - whether the list has nothing to show.
     fn combobox(&self, field: DomElement, empty: Computed<bool>) -> DomElement {
+        let field = field.attr("value", self.query().to_computed());
+        let field_ref = field.get_ref();
+        *self.field.borrow_mut() = Some(field_ref.clone());
+        // A combobox only with the app running: from the server it's a plain field, with the
+        // browser's own suggestions, not a list a screen reader tells of which never opens
+        if !get_driver().is_browser() {
+            return field;
+        }
+        // The text typed before the app started, into the query once the app has, so that the
+        // app setting the query to what it was changes the field. Not later, while handling a
+        // key: the query changed back within one event leaves the field as it is. Nothing from
+        // a field gone by then, which would empty the query.
+        let query = self.query();
+        get_driver().spawn(async move {
+            if let JsJson::String(text) = js! { #field_ref.value } {
+                query.set(text);
+            }
+        });
         let list_id = &self.params.list_id;
         let active = self.active.map({
             let list_id = list_id.clone();
             move |active| active.map(|index| item_id(&list_id, index))
         });
-        let field = field
-            .attr("value", self.query().to_computed())
+        field
             .attr("role", "combobox")
             .attr("autocomplete", "off")
             .attr("aria-autocomplete", "list")
             .attr("aria-controls", list_id.clone())
             .attr("aria-expanded", empty.map(|empty| (!empty).to_string()))
-            .attr("aria-activedescendant", active);
-        *self.field.borrow_mut() = Some(field.get_ref());
-        field
+            .attr("aria-activedescendant", active)
     }
 
-    /// The text typed: the question to ask about, with its number, if it's long enough.
-    fn typed(&self, text: String) -> Option<(String, u64)> {
-        self.query().set(text.clone());
+    /// The text typed: nothing highlighted any more.
+    fn typed(&self, text: String) {
+        self.query().set(text);
         self.active.set(None);
-        let generation = self.next_generation();
+    }
+
+    /// The text typed, trimmed, if it's long enough to ask about.
+    fn question(&self) -> Option<String> {
+        let text = transaction(|context| self.query().get(context));
         let text = text.trim();
-        (text.chars().count() >= self.params.min_chars.max(1))
-            .then(|| (text.to_string(), generation))
+        (text.chars().count() >= self.params.min_chars.max(1)).then(|| text.to_string())
     }
 
     /// After [`SuggestParams::delay`]: whether `generation` is still the last question.
@@ -485,7 +541,8 @@ impl Core {
     }
 
     fn key(&self, event: &KeyboardEvent, count: usize) -> Key {
-        if event.alt_key || event.ctrl_key || event.meta_key {
+        // The input method's, f. ex. Enter confirming a word, or the arrows choosing it
+        if event.is_composing || event.alt_key || event.ctrl_key || event.meta_key {
             return Key::Done(false);
         }
         if self.params.enter_keys.contains(&event.key) {
@@ -505,38 +562,56 @@ impl Core {
             return false;
         }
         let active = transaction(|context| self.active.get(context));
-        self.active.set(Some(match (active, forward) {
+        let index = match (active, forward) {
             (None, true) => 0,
             (None, false) => count - 1,
             (Some(index), true) => (index + 1) % count,
             (Some(index), false) => (index + count - 1) % count,
-        }));
+        };
+        self.active.set(Some(index));
+        self.show(index);
         true
     }
 
-    fn item(&self, index: usize, selected: bool, content: DomNode) -> DomElement {
+    /// The item scrolled into the list's view, if it's out of it.
+    fn show(&self, index: usize) {
+        if let Some(item) = self.items.borrow().get(index).cloned() {
+            js! { #item.scrollIntoView(vec![("block", "nearest".into())]) };
+        }
+    }
+
+    /// An item, highlighted while it's the active one.
+    fn item(&self, index: usize, content: DomNode) -> DomElement {
         let params = &self.params;
-        let css = match selected {
-            true => params.item_css.clone() + params.active_item_css.clone(),
-            false => params.item_css.clone(),
-        };
+        let selected = self.active.map(move |active| active == Some(index));
+        let css = selected.map({
+            let item_css = params.item_css.clone();
+            let active_item_css = params.active_item_css.clone();
+            move |selected| match selected {
+                true => item_css.clone() + active_item_css.clone(),
+                false => item_css.clone(),
+            }
+        });
         dom_element! {
             <li
                 {css}
                 id={item_id(&params.list_id, index)}
                 role="option"
-                aria-selected={selected.to_string()}
+                aria-selected={selected.map(|selected| selected.to_string())}
             >
                 {content}
             </li>
         }
     }
 
-    fn listbox(&self, items: Vec<DomNode>) -> DomNode {
+    fn listbox(&self, items: Vec<DomElement>) -> DomNode {
         let params = &self.params;
         let list_css = params.list_css.clone();
+        let items = items.into_iter().map(DomNode::from);
+        // Any press on the list, also on its scrollbar, keeps the focus in the field, which
+        // would close the list losing it
         let list = dom_element! {
-            <ul css={list_css} id={&params.list_id} role="listbox">
+            <ul css={list_css} id={&params.list_id} role="listbox" on_mouse_down={|| true}>
                 {..items}
             </ul>
         };
@@ -582,13 +657,12 @@ mod tests {
         KeyboardEvent {
             key: name.to_string(),
             code: name.to_string(),
-            alt_key: false,
-            ctrl_key: false,
-            shift_key: false,
-            meta_key: false,
-            repeat: false,
-            is_composing: false,
+            ..KeyboardEvent::default()
         }
+    }
+
+    fn active(suggest: &Suggest<String>) -> Option<usize> {
+        transaction(|context| suggest.inner.core.active.get(context))
     }
 
     fn found(suggest: &Suggest<String>, list: &[&str]) {
@@ -634,6 +708,67 @@ mod tests {
 
         assert!(suggest.key(&key("Enter")));
         assert_eq!(*events.borrow(), ["entered kiwi"]);
+        assert!(
+            transaction(|context| suggest.suggestions(context)).is_empty(),
+            "the list of the text before the app took it stays"
+        );
+    }
+
+    #[test]
+    fn a_new_answer_keeps_the_highlight_on_its_suggestion() {
+        let (suggest, _) = fruits();
+        found(&suggest, &["blackberry", "blueberry"]);
+        suggest.key(&key("ArrowDown"));
+        suggest.key(&key("ArrowDown"));
+
+        suggest.answered(vec![
+            "banana".to_string(),
+            "blackberry".to_string(),
+            "blueberry".to_string(),
+        ]);
+        assert_eq!(active(&suggest), Some(2), "another suggestion highlighted");
+
+        suggest.answered(vec!["banana".to_string()]);
+        assert_eq!(
+            active(&suggest),
+            None,
+            "a suggestion gone stays highlighted"
+        );
+    }
+
+    #[test]
+    fn keys_of_an_input_method_are_its() {
+        let (suggest, events) = fruits();
+        suggest.query().set("ringo".to_string());
+        found(&suggest, &["ringo"]);
+
+        for name in ["ArrowDown", "Enter", "Escape"] {
+            let composing = KeyboardEvent {
+                is_composing: true,
+                ..key(name)
+            };
+            assert!(!suggest.key(&composing), "{name}");
+        }
+        assert!(events.borrow().is_empty());
+        assert_eq!(active(&suggest), None);
+        assert!(!transaction(|context| suggest.suggestions(context)).is_empty());
+    }
+
+    #[test]
+    fn a_hook_closing_the_list_keeps_the_question() {
+        let (suggest, _) = fruits();
+        let suggest = suggest.on_type(|field| field.close());
+
+        let (question, generation) = suggest.ask(" ap ".to_string()).unwrap();
+        assert_eq!(question, "ap");
+        assert!(
+            suggest.inner.core.is_last(generation),
+            "the question dropped"
+        );
+        assert!(
+            suggest.ask(" ".to_string()).is_none(),
+            "nothing to ask about"
+        );
     }
 
     #[test]

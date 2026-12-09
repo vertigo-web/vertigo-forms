@@ -1,7 +1,8 @@
 use vertigo::{DomNode, Value, css, dom, dom_element, get_driver, transaction};
 use vertigo_forms::{Suggest, SuggestParams};
 
-const FRUITS: [&str; 8] = [
+/// With more of them starting with "p" than the list shows at once.
+const FRUITS: [&str; 21] = [
     "apple",
     "apricot",
     "avocado",
@@ -10,6 +11,19 @@ const FRUITS: [&str; 8] = [
     "blueberry",
     "cherry",
     "kiwi",
+    "papaya",
+    "passion fruit",
+    "peach",
+    "pear",
+    "persimmon",
+    "physalis",
+    "pineapple",
+    "pitaya",
+    "plantain",
+    "plum",
+    "pomegranate",
+    "pomelo",
+    "prune",
 ];
 
 /// Fruits starting with `query`, after a while, as from a server.
@@ -34,6 +48,7 @@ pub fn suggest() -> DomNode {
             </p>
             {one_fruit()}
             {several_fruits()}
+            {field_taken_away()}
         </div>
     }
 }
@@ -139,6 +154,52 @@ fn several_fruits() -> DomNode {
                 {list}
             </div>
             <p>"Chosen: " {shown}</p>
+        </div>
+    }
+}
+
+/// A field the app takes away while a question waits, f. ex. on a message from its server: the
+/// question isn't asked. The field may keep the focus till it's gone, so it isn't left.
+fn field_taken_away() -> DomNode {
+    let shown = Value::new(true);
+    let asked = Value::new(0);
+
+    let params = SuggestParams {
+        list_id: "taken-away".to_string(),
+        delay: 500,
+        ..SuggestParams::default()
+    };
+    let source = {
+        let asked = asked.clone();
+        move |query: String| {
+            asked.change(|asked| *asked += 1);
+            fruits(query)
+        }
+    };
+    let fruit = Suggest::new(params, source);
+
+    let field = shown.to_computed().render_value_option(move |shown| {
+        shown.then(|| {
+            let input = fruit.input(dom_element! {
+                <input type="text" name="taken" title="Taken away" />
+            });
+            let list = fruit.list(|fruit| dom! { <span>{fruit}</span> });
+            dom! {
+                <div css={css! {"position: relative; width: 300px;"}}>
+                    {input}
+                    {list}
+                </div>
+            }
+        })
+    });
+    let take_away = move |_| shown.set(false);
+
+    dom! {
+        <div>
+            <h4>"A field taken away"</h4>
+            {field}
+            <button type="button" on_click={take_away}>"Take the field away"</button>
+            <p>"Asked: " {asked}</p>
         </div>
     }
 }
