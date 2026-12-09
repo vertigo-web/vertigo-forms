@@ -1,5 +1,5 @@
 //! Story "Pagination": the first, the 100th and the last of 4981 pages, page 2 of 57 without
-//! numbers, and a single page. The links lead to `#page-N`.
+//! numbers, a single page, and page 12 of 3. The links lead to `#page-N`.
 
 use vertigo_forms_e2e::prelude::*;
 
@@ -34,6 +34,13 @@ pub async fn numbers_around_the_current_page(ctx: Ctx) -> Result<()> {
         .text_of(By::Css("nav.middle [aria-current='page']"))
         .await?;
     ensure!(current == "100", "the current page is {current:?}");
+    let hidden = ctx
+        .texts(By::Css("nav.middle [aria-hidden='true']"))
+        .await?;
+    ensure!(
+        hidden == ["…", "…"],
+        "screen readers are told of {hidden:?}, not of the pages"
+    );
 
     let hrefs = ctx.hrefs("nav.middle a").await?;
     let hrefs: Vec<_> = hrefs
@@ -68,18 +75,61 @@ pub async fn numbers_around_the_current_page(ctx: Ctx) -> Result<()> {
     Ok(())
 }
 
+/// The first and the last page show as many items as any other, the way further being the
+/// text alone, so that the links don't move from page to page.
 pub async fn first_and_last_page_without_a_way_further(ctx: Ctx) -> Result<()> {
     ctx.open("/pagination").await?;
 
     let first = items(&ctx, "first").await?;
     ensure!(
-        first == ["1", "2", "3", "…", "4981", "Next ›"],
+        first
+            == [
+                "‹ Previous",
+                "1",
+                "2",
+                "3",
+                "4",
+                "5",
+                "6",
+                "7",
+                "…",
+                "4981",
+                "Next ›"
+            ],
         "the first page shows {first:?}"
     );
     let last = items(&ctx, "last").await?;
     ensure!(
-        last == ["‹ Previous", "1", "…", "4979", "4980", "4981"],
+        last == [
+            "‹ Previous",
+            "1",
+            "…",
+            "4975",
+            "4976",
+            "4977",
+            "4978",
+            "4979",
+            "4980",
+            "4981",
+            "Next ›"
+        ],
         "the last page shows {last:?}"
+    );
+
+    let ways = ctx
+        .texts(By::Css("nav.first a[rel='prev'], nav.last a[rel='next']"))
+        .await?;
+    ensure!(ways.is_empty(), "a way further: {ways:?}");
+    // The ways further missing, in their places
+    let missing = ctx
+        .texts(By::Css(
+            "nav.first > span[aria-hidden='true']:first-child, \
+             nav.last > span[aria-hidden='true']:last-child",
+        ))
+        .await?;
+    ensure!(
+        missing == ["‹ Previous", "Next ›"],
+        "the ways further missing aren't hidden from screen readers: {missing:?}"
     );
     Ok(())
 }
@@ -98,4 +148,26 @@ pub async fn position_without_numbers(ctx: Ctx) -> Result<()> {
 pub async fn a_single_page_shows_nothing(ctx: Ctx) -> Result<()> {
     ctx.open("/pagination").await?;
     ctx.wait_for_none(By::Css("nav.single")).await
+}
+
+pub async fn a_page_past_the_last_leads_back_to_it(ctx: Ctx) -> Result<()> {
+    ctx.open("/pagination").await?;
+
+    let shown = items(&ctx, "past").await?;
+    ensure!(
+        shown == ["‹ Previous", "1", "2", "3", "Next ›"],
+        "page 12 of 3 shows {shown:?}"
+    );
+    ctx.wait_for_none(By::Css("nav.past [aria-current]"))
+        .await?;
+    let hrefs = ctx.hrefs("nav.past a").await?;
+    let hrefs: Vec<_> = hrefs
+        .iter()
+        .map(|href| href.rsplit('#').next().unwrap_or_default())
+        .collect();
+    ensure!(
+        hrefs == ["page-3", "page-1", "page-2", "page-3"],
+        "the links lead to {hrefs:?}"
+    );
+    Ok(())
 }
