@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
-use thirtyfour::{By, WebElement};
+use thirtyfour::{By, Key, WebElement};
 use vertigo_testing::xpath_literal;
 
 use crate::Ctx;
@@ -32,6 +32,7 @@ pub trait StorybookExt {
     async fn click_button(&self, label: &str) -> Result<()>;
     async fn has_spinner(&self, container: &WebElement) -> Result<bool>;
     async fn page_overflow(&self) -> Result<String>;
+    async fn press_shift_tab(&self) -> Result<()>;
     fn allow_sample_pictures(&self);
     fn picture_file(&self, name: &str) -> Result<PathBuf>;
     async fn drop_picture(&self, target: &WebElement, name: &str) -> Result<()>;
@@ -98,6 +99,18 @@ impl StorybookExt for Ctx {
             .js("return document.documentElement.style.overflow")
             .await?;
         Ok(overflow.as_str().unwrap_or_default().to_string())
+    }
+
+    /// Shift+Tab, going back through the elements of the page, f. ex. to check that it doesn't
+    /// leave a window over it (`Modal`, `PhotoPopup`).
+    async fn press_shift_tab(&self) -> Result<()> {
+        self.action_chain()
+            .key_down(Key::Shift)
+            .send_keys(Key::Tab)
+            .key_up(Key::Shift)
+            .perform()
+            .await?;
+        Ok(())
     }
 
     /// The sample pictures of the stories come from picsum.photos, which the browser can't

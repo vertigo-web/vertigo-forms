@@ -1,11 +1,11 @@
 use std::{cell::Cell, rc::Rc};
 
 use vertigo::{
-    AttrGroup, ClickEvent, Computed, Css, DomElementRef, DomNode, DropResource, KeyDownEvent,
-    PointerEvent, Value, WheelEvent, bind, component, css, dom, dom_element, get_driver, js,
+    AttrGroup, ClickEvent, Computed, Css, DomNode, DropResource, KeyDownEvent, PointerEvent, Value,
+    WheelEvent, bind, component, css, dom, dom_element, get_driver,
 };
 
-use crate::window_stack::{Opened, is_top, next_number};
+use crate::window_stack::{Opened, is_top, keyboard_stops, next_number};
 
 /// Renders what [`Modal`] shows, anew each time it opens.
 pub type RenderModalContent = Rc<dyn Fn() -> DomNode>;
@@ -199,13 +199,11 @@ fn render_window(
             {close_button}
         </div>
     };
-    let first = window.get_ref();
     let opened = Opened::new(number);
 
-    // Two stops of the keyboard around the window catch the focus leaving it and send it
-    // round: past the end back to the window, before the start to the close button
-    let to_first = move || focus(&first);
-    let to_last = move || focus(&last);
+    // The keyboard stays in the window: past the close button it comes back to the window,
+    // before the start of the window it goes to the close button
+    let (before, after) = keyboard_stops(window.get_ref(), last);
 
     // Escape anywhere on the page closes the window on top, also when the focus got lost. An
     // element handling Escape itself stops it before it gets to the page. A window opened over
@@ -234,9 +232,9 @@ fn render_window(
             on_wheel={on_overlay_wheel}
             hook_key_down={on_key_down}
         >
-            <span tabindex="0" on_focus={to_last} />
+            {before}
             {window}
-            <span tabindex="0" on_focus={to_first} />
+            {after}
         </div>
     };
     // The window is open, keeping the page from scrolling, as long as the layer is there. Then the
@@ -244,10 +242,6 @@ fn render_window(
     overlay.append_drop_resource(DropResource::from_struct(opened));
     overlay.append_drop_resource(focus_back);
     overlay
-}
-
-fn focus(element: &DomElementRef) {
-    js! { #element.focus() };
 }
 
 /// Whether a click of the layer is beside the window: pressed beside it as well. A press in the

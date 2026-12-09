@@ -81,6 +81,33 @@ async fn press(ctx: &Ctx, key: Key) -> Result<()> {
     Ok(())
 }
 
+/// What has the focus: "popup" for the layer of the popup, the title of a button, or the tag of
+/// another element, f. ex. "A" of a thumbnail.
+async fn focused(ctx: &Ctx) -> Result<String> {
+    let found = ctx
+        .js("const e = document.activeElement; \
+             return e.matches('[role=dialog]:has(> img)') ? 'popup' \
+             : e.getAttribute('title') || e.tagName")
+        .await?;
+    Ok(found.as_str().unwrap_or_default().to_string())
+}
+
+async fn wait_for_focus(ctx: &Ctx, expected: &str) -> Result<()> {
+    ctx.wait_for(&format!("the focus on {expected:?}"), async || {
+        Ok((focused(ctx).await? == expected).then_some(()))
+    })
+    .await
+}
+
+/// Presses Tab, waiting for the focus on each of `expected` in turn.
+async fn tab_through(ctx: &Ctx, expected: &[&str]) -> Result<()> {
+    for expected in expected {
+        press(ctx, Key::Tab).await?;
+        wait_for_focus(ctx, expected).await?;
+    }
+    Ok(())
+}
+
 /// Touches `element` with a finger, `from` its center, and moves the finger `by` before lifting
 /// it, as on a touch screen.
 async fn swipe(ctx: &Ctx, element: &WebElement, from: (i64, i64), by: (i64, i64)) -> Result<()> {
@@ -232,10 +259,38 @@ pub async fn swipe_goes_through_photos(ctx: Ctx) -> Result<()> {
     ctx.wait_for_none(dialog()).await
 }
 
+/// Tab goes through the buttons of the popup and past the last one comes back round to the popup
+/// and the first, and Shift+Tab from the first button or from the popup goes to the last: the
+/// keyboard doesn't leave the popup for the page under it.
+pub async fn tab_stays_in_the_popup(ctx: Ctx) -> Result<()> {
+    open_story(&ctx).await?;
+    click_thumbnail(&ctx, 1).await?;
+    wait_for_photo(&ctx, 1).await?;
+    wait_for_focus(&ctx, "popup").await?;
+
+    tab_through(&ctx, &["Close", "Previous", "Next", "popup", "Close"]).await?;
+    ctx.press_shift_tab().await?;
+    wait_for_focus(&ctx, "Next").await?;
+    tab_through(&ctx, &["popup"]).await?;
+    ctx.press_shift_tab().await?;
+    wait_for_focus(&ctx, "Next").await?;
+
+    // Closed with the focus on a button, it still gives the focus back to the thumbnail
+    press(&ctx, Key::Escape).await?;
+    ctx.wait_for_none(dialog()).await?;
+    wait_for_focus_on_thumbnail(&ctx, 1).await
+}
+
 pub async fn single_photo_has_no_browsing(ctx: Ctx) -> Result<()> {
     open_story(&ctx).await?;
     click_thumbnail(&ctx, 4).await?;
     wait_for_photo(&ctx, 4).await?;
+
+    // The close button is the first and the last of the popup
+    wait_for_focus(&ctx, "popup").await?;
+    ctx.press_shift_tab().await?;
+    wait_for_focus(&ctx, "Close photo").await?;
+    tab_through(&ctx, &["popup", "Close photo"]).await?;
 
     let mut titles = Vec::new();
     for button in ctx.find_all(By::XPath(format!("{DIALOG}/button"))).await? {
@@ -258,9 +313,10 @@ pub async fn single_photo_has_no_browsing(ctx: Ctx) -> Result<()> {
 }
 
 /// A photo of a gallery in a `Modal` opens over the window, with the arrow keys going through the
-/// photos. Escape closes the photo, giving the focus back to its thumbnail, and not the window,
-/// which keeps the page from scrolling till Escape closes it too. A click beside the photo too
-/// closes the photo alone.
+/// photos and Tab past its last button coming back to it, not going on to the window. Escape
+/// closes the photo, giving the focus back to its thumbnail, and not the window, which keeps the
+/// page from scrolling till Escape closes it too. A click beside the photo too closes the photo
+/// alone.
 pub async fn escape_closes_the_photo_over_a_modal_not_the_modal(ctx: Ctx) -> Result<()> {
     open_story(&ctx).await?;
     ctx.click_button("Show the album").await?;
@@ -269,6 +325,8 @@ pub async fn escape_closes_the_photo_over_a_modal_not_the_modal(ctx: Ctx) -> Res
     click_thumbnail(&ctx, 5).await?;
     wait_for_photo(&ctx, 5).await?;
     ctx.wait_for_text_of(counter(), "1 / 2").await?;
+    wait_for_focus(&ctx, "popup").await?;
+    tab_through(&ctx, &["Close", "Previous", "Next", "popup"]).await?;
     press(&ctx, Key::Right).await?;
     wait_for_photo(&ctx, 6).await?;
 
