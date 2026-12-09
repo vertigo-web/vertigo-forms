@@ -62,6 +62,10 @@
   another, and the keys go to the one on top
 * The page under a `PhotoPopup` scrolled, f. ex. with the arrows up and down or Space, which it
   doesn't under a `Modal`
+* The keyboard left a `PhotoPopup` for the page under it, with Tab past its last button or
+  Shift+Tab from the popup or its first button. Now it stays in the popup, as in a `Modal`: Tab
+  past the last button comes back round to the popup, and Shift+Tab goes from the first button to
+  the last
 
 ## 0.2.5 - 2026-11-29
 

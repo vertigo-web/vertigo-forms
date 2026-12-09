@@ -69,6 +69,7 @@ fn main() {
         photo_popup::buttons_and_arrow_keys_go_around,
         photo_popup::click_beside_photo_closes,
         photo_popup::swipe_goes_through_photos,
+        photo_popup::tab_stays_in_the_popup,
         photo_popup::single_photo_has_no_browsing,
         photo_popup::escape_closes_the_photo_over_a_modal_not_the_modal,
         photo_popup::thumbnails_link_to_photos,

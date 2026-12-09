@@ -35,16 +35,6 @@ async fn press(ctx: &Ctx, key: Key) -> Result<()> {
     Ok(())
 }
 
-async fn press_shift_tab(ctx: &Ctx) -> Result<()> {
-    ctx.action_chain()
-        .key_down(Key::Shift)
-        .send_keys(Key::Tab)
-        .key_up(Key::Shift)
-        .perform()
-        .await?;
-    Ok(())
-}
-
 /// What has the focus: the role, name, title or text of the element.
 async fn focused(ctx: &Ctx) -> Result<String> {
     let found = ctx
@@ -195,9 +185,9 @@ pub async fn tab_stays_in_the_window(ctx: Ctx) -> Result<()> {
         }
         wait_for_focus(&ctx, expected).await?;
     }
-    press_shift_tab(&ctx).await?;
+    ctx.press_shift_tab().await?;
     wait_for_focus(&ctx, "Close").await?;
-    press_shift_tab(&ctx).await?;
+    ctx.press_shift_tab().await?;
     wait_for_focus(&ctx, "Pet").await
 }
 

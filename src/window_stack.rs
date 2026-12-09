@@ -1,11 +1,11 @@
 //! The windows over the whole page, [`Modal`](crate::Modal) and [`PhotoPopup`](crate::PhotoPopup):
-//! the one opened last is on top and has the keys, and the page under them doesn't scroll while
-//! any is open. A window opened from another, f. ex. a photo of a gallery in a `Modal`, is on top
-//! of it till it closes.
+//! the one opened last is on top and has the keys, the keyboard stays in it, and the page under
+//! them doesn't scroll while any is open. A window opened from another, f. ex. a photo of
+//! a gallery in a `Modal`, is on top of it till it closes.
 
 use std::cell::{Cell, RefCell};
 
-use vertigo::{JsJson, js};
+use vertigo::{DomElementRef, DomNode, JsJson, css, dom, js};
 
 thread_local! {
     static NEXT_NUMBER: Cell<u64> = const { Cell::new(0) };
@@ -72,6 +72,30 @@ impl Drop for Opened {
 /// a window closed by a key doesn't leave it to the one under.
 pub(crate) fn is_top(number: u64) -> bool {
     OPEN.with_borrow(|open| open.windows.last() == Some(&number))
+}
+
+/// Two stops of the keyboard, to go right before a window and right after it, which catch the
+/// focus leaving it and send it round. Tab past the last element of the window, `last`, comes to
+/// the stop after it, which sends the focus to `first`, and Shift+Tab past the first element to
+/// the stop before it, which sends the focus to `last`.
+///
+/// The stops have no size and stand in the corner of the browser's window, out of the page's flow,
+/// so wherever they are, f. ex. among the items of a flex container, they move nothing around
+/// them, and the page doesn't scroll to them.
+pub(crate) fn keyboard_stops(first: DomElementRef, last: DomElementRef) -> (DomNode, DomNode) {
+    let stop = |to: DomElementRef| {
+        let on_focus = move || {
+            js! { #to.focus() };
+        };
+        dom! {
+            <span
+                css={css! {"position: fixed; top: 0; left: 0;"}}
+                tabindex="0"
+                on_focus={on_focus}
+            />
+        }
+    };
+    (stop(last), stop(first))
 }
 
 /// Keeps the page from scrolling, keeping the room of its scrollbar. Gives back the style of the

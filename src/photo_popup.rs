@@ -1,11 +1,12 @@
 use std::{cell::Cell, rc::Rc};
 
 use vertigo::{
-    AttrGroup, ClickEvent, Computed, Css, DomNode, DropResource, KeyDownEvent, PointerEvent,
-    PointerType, Value, WheelEvent, bind, component, css, dom, get_driver,
+    AttrGroup, ClickEvent, Computed, Css, DomComment, DomElement, DomNode, DropResource,
+    KeyDownEvent, PointerEvent, PointerType, Value, WheelEvent, bind, component, css, dom,
+    dom_element, get_driver,
 };
 
-use crate::window_stack::{Opened, is_top, next_number};
+use crate::window_stack::{Opened, is_top, keyboard_stops, next_number};
 
 /// A photo of [`PhotoGallery`] and [`PhotoPopup`].
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -83,7 +84,9 @@ impl Default for PhotoPopupParams {
 /// last back to the first. Two fingers still zoom the page. Closed, the popup gives the focus back
 /// to the element that had it when the popup opened, f. ex. the thumbnail of [`PhotoGallery`].
 ///
-/// While the popup is open, the page under it doesn't scroll. It may open from the content of
+/// While the popup is open, the page under it doesn't scroll, and the keyboard stays in the popup:
+/// Tab past its last button comes back round to the popup, then to the first button, and
+/// Shift+Tab from the first button or the popup goes to the last. It may open from the content of
 /// a [`Modal`](crate::Modal), f. ex. a [`PhotoGallery`] in it, and is then on top of it, as
 /// a `Modal` opened from another: Escape closes the popup, not the window under it, and the keys
 /// go to the one on top of the two.
@@ -160,12 +163,12 @@ fn render_overlay(
         true
     });
 
-    let button = |label: &str, symbol: &str, place: Css, action: Rc<dyn Fn()>| {
+    let button = |label: &str, symbol: &str, place: Css, action: Rc<dyn Fn()>| -> DomElement {
         let on_click = move |event: ClickEvent| {
             event.stop_propagation();
             action();
         };
-        dom! {
+        dom_element! {
             <button
                 css={place + params.button_css.clone()}
                 type="button"
@@ -203,6 +206,7 @@ fn render_overlay(
             Rc::new(next.clone()),
         )
     });
+    let last = next_button.as_ref().unwrap_or(&close_button).get_ref();
     let counter = browsing.then(|| {
         let text = current.map(move |current| {
             current
@@ -247,7 +251,7 @@ fn render_overlay(
     let on_photo_click = |event: ClickEvent| event.stop_propagation();
 
     // The layer takes the focus, so Tab goes through the buttons of the popup
-    let overlay = dom! {
+    let overlay = dom_element! {
         <div
             css={overlay_css}
             role="dialog"
@@ -276,11 +280,15 @@ fn render_overlay(
             {..counter}
         </div>
     };
+    // The keyboard stays in the popup: past the last button it comes back to the layer, before
+    // the start of the layer it goes to the last button. The layer is the window and takes the
+    // focus itself, so the stops are around it, not in it
+    let (before, after) = keyboard_stops(overlay.get_ref(), last);
     // The popup is the window on top, keeping the page from scrolling, as long as it's there.
     // Then the focus, gone with it, goes back, f. ex. to the thumbnail that opened it
     overlay.append_drop_resource(DropResource::from_struct(Opened::new(number)));
     overlay.append_drop_resource(focus_back);
-    overlay
+    DomComment::dom_fragment(vec![before, overlay.into(), after]).into()
 }
 
 /// Moves the shown photo `by` forward, around to the first after the last.
