@@ -26,6 +26,7 @@ mod suggest;
 mod switch;
 mod tabs;
 mod tooltip;
+mod window_stack;
 mod with_loader;
 
 pub use {

@@ -55,6 +55,14 @@
 * `Modal` takes its `title` as `Computed<String>`, so it may change while the window is open, f. ex.
   with what the window shows. `title="..."` and `title={a_string}` read as before
 
+### Fixed
+
+* `PhotoPopup` opened from a `Modal`, f. ex. by a `PhotoGallery` in it, closed the window under it
+  too on Escape, instead of only itself. Now it's on top of the window, as a `Modal` opened from
+  another, and the keys go to the one on top
+* The page under a `PhotoPopup` scrolled, f. ex. with the arrows up and down or Space, which it
+  doesn't under a `Modal`
+
 ## 0.2.5 - 2026-11-29
 
 ### Breaking

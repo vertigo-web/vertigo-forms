@@ -1,13 +1,11 @@
-use std::{
-    cell::{Cell, RefCell},
-    rc::Rc,
-};
+use std::{cell::Cell, rc::Rc};
 
 use vertigo::{
-    AttrGroup, ClickEvent, Computed, Css, DomElementRef, DomNode, DropResource, JsJson,
-    KeyDownEvent, PointerEvent, Value, WheelEvent, bind, component, css, dom, dom_element,
-    get_driver, js,
+    AttrGroup, ClickEvent, Computed, Css, DomElementRef, DomNode, DropResource, KeyDownEvent,
+    PointerEvent, Value, WheelEvent, bind, component, css, dom, dom_element, get_driver, js,
 };
+
+use crate::window_stack::{Opened, is_top, next_number};
 
 /// Renders what [`Modal`] shows, anew each time it opens.
 pub type RenderModalContent = Rc<dyn Fn() -> DomNode>;
@@ -97,9 +95,11 @@ impl Default for ModalParams {
 /// button. A screen reader reads it as a dialog named by its title. Closed, the window gives the
 /// focus back to the element that had it when the window opened, f. ex. the button opening it.
 ///
-/// A `Modal` may open another from its content, f. ex. to confirm something: Escape closes the
-/// one on top, and the page scrolls again once the last one is closed. An element of the content
-/// handling Escape itself, returning `true` from its `on_key_down`, keeps the window open.
+/// A `Modal` may open another from its content, f. ex. to confirm something, or
+/// a [`PhotoPopup`](crate::PhotoPopup), f. ex. of a [`PhotoGallery`](crate::PhotoGallery) in it:
+/// Escape closes the one on top, and the page scrolls again once the last one is closed. An
+/// element of the content handling Escape itself, returning `true` from its `on_key_down`, keeps
+/// the window open.
 ///
 /// Attributes of `w` go to the window, f. ex. `w:id="settings"`.
 ///
@@ -250,16 +250,6 @@ fn focus(element: &DomElementRef) {
     js! { #element.focus() };
 }
 
-thread_local! {
-    static NEXT_NUMBER: Cell<u64> = const { Cell::new(0) };
-}
-
-/// The number of a window, different in every window opened: in the id of its title, which names
-/// it for a screen reader, and in [`OPEN`].
-fn next_number() -> u64 {
-    NEXT_NUMBER.with(|next| next.replace(next.get() + 1))
-}
-
 /// Whether a click of the layer is beside the window: pressed beside it as well. A press in the
 /// window let go beside it, f. ex. selecting text in a field, clicks the layer too, as the element
 /// both are in, and a click in the window comes up to the layer as any other event does.
@@ -288,97 +278,4 @@ impl Beside {
         let pressed_beside = self.pressed.take();
         let_go_beside && pressed_beside
     }
-}
-
-/// The style of the page's root element that keeps it from scrolling under the windows.
-const OVERFLOW: &str = "overflow";
-/// Keeps the room of the page's scrollbar, so the page doesn't move when the scrollbar goes.
-const SCROLLBAR_GUTTER: &str = "scrollbar-gutter";
-
-thread_local! {
-    /// The windows open, the last one on top, and the page's own style the first of them
-    /// replaced, given back when the last one closes.
-    static OPEN: RefCell<Open> = const {
-        RefCell::new(Open {
-            windows: Vec::new(),
-            replaced: Vec::new(),
-        })
-    };
-}
-
-struct Open {
-    /// The number of each window.
-    windows: Vec<u64>,
-    replaced: Vec<(&'static str, JsJson)>,
-}
-
-/// A window open, on top of those opened before it, till dropped. The page doesn't scroll while
-/// any is open.
-struct Opened(u64);
-
-impl Opened {
-    fn new(number: u64) -> Self {
-        OPEN.with_borrow_mut(|open| {
-            if open.windows.is_empty() {
-                open.replaced = lock_page();
-            }
-            open.windows.push(number);
-        });
-        Self(number)
-    }
-}
-
-impl Drop for Opened {
-    fn drop(&mut self) {
-        OPEN.with_borrow_mut(|open| {
-            open.windows.retain(|number| *number != self.0);
-            if open.windows.is_empty() {
-                unlock_page(std::mem::take(&mut open.replaced));
-            }
-        });
-    }
-}
-
-/// Whether the window of `number` is on top.
-fn is_top(number: u64) -> bool {
-    OPEN.with_borrow(|open| open.windows.last() == Some(&number))
-}
-
-/// Keeps the page from scrolling, keeping the room of its scrollbar. Gives back the style of the
-/// page's root element it replaced.
-fn lock_page() -> Vec<(&'static str, JsJson)> {
-    let replaced = [OVERFLOW, SCROLLBAR_GUTTER]
-        .map(|name| (name, page_style(name)))
-        .into();
-    if has_scrollbar() {
-        set_page_style(SCROLLBAR_GUTTER, "stable".into());
-    }
-    set_page_style(OVERFLOW, "hidden".into());
-    replaced
-}
-
-fn unlock_page(replaced: Vec<(&'static str, JsJson)>) {
-    for (name, value) in replaced {
-        set_page_style(name, value);
-    }
-}
-
-/// The page's scrollbar takes room of the window, which a scrollbar over the page doesn't.
-fn has_scrollbar() -> bool {
-    let inner = js! { window.innerWidth };
-    let client = js! { document.documentElement.clientWidth };
-    match (inner, client) {
-        (JsJson::Number(inner), JsJson::Number(client)) => inner.0 > client.0,
-        _ => false,
-    }
-}
-
-/// The style of the page's root element set in its `style` attribute.
-fn page_style(name: &str) -> JsJson {
-    js! { document.documentElement.style.getPropertyValue(name) }
-}
-
-/// Sets the style of the page's root element, or takes it away with an empty string.
-fn set_page_style(name: &str, value: JsJson) {
-    js! { document.documentElement.style.setProperty(name, value) };
 }

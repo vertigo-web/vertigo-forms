@@ -31,6 +31,7 @@ pub trait StorybookExt {
     async fn button(&self, label: &str) -> Result<WebElement>;
     async fn click_button(&self, label: &str) -> Result<()>;
     async fn has_spinner(&self, container: &WebElement) -> Result<bool>;
+    async fn page_overflow(&self) -> Result<String>;
     fn allow_sample_pictures(&self);
     fn picture_file(&self, name: &str) -> Result<PathBuf>;
     async fn drop_picture(&self, target: &WebElement, name: &str) -> Result<()>;
@@ -88,6 +89,15 @@ impl StorybookExt for Ctx {
             )
             .await?;
         Ok(found == Value::Bool(true))
+    }
+
+    /// The `overflow` the page has in its own style, which a window over it (`Modal`,
+    /// `PhotoPopup`) sets while it's open, so that the page doesn't scroll under it.
+    async fn page_overflow(&self) -> Result<String> {
+        let overflow = self
+            .js("return document.documentElement.style.overflow")
+            .await?;
+        Ok(overflow.as_str().unwrap_or_default().to_string())
     }
 
     /// The sample pictures of the stories come from picsum.photos, which the browser can't

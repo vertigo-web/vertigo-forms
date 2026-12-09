@@ -1,5 +1,9 @@
-use vertigo::{DomNode, css, dom};
-use vertigo_forms::{Photo, PhotoGallery, PhotoGalleryParams, PhotoPopupParams};
+use std::rc::Rc;
+
+use vertigo::{DomNode, Value, bind, css, dom};
+use vertigo_forms::{
+    Modal, Photo, PhotoGallery, PhotoGalleryParams, PhotoPopupParams, RenderModalContent,
+};
 
 /// A picture of `width`×`height` with `label` in the middle, so the story needs no network.
 fn sample(label: &str, color: &str, width: u32, height: u32) -> Photo {
@@ -38,12 +42,28 @@ pub fn photo_popup() -> DomNode {
         ..Default::default()
     };
 
+    // A gallery in a window, its photo over the window
+    let album = Value::new(false);
+    let show_album = bind!(album, |_| album.set(true));
+    let album_content: RenderModalContent = Rc::new(|| {
+        let photos = vec![
+            sample("5", "slateblue", 900, 600),
+            sample("6", "olivedrab", 600, 600),
+        ];
+        dom! { <PhotoGallery {photos} params={} /> }
+    });
+
     dom! {
         <div>
             <p>"Gallery:"</p>
             <PhotoGallery {photos} params={} t:loading="lazy" />
             <p>"One photo, custom labels:"</p>
             <PhotoGallery photos={single} params={custom} />
+            <p>
+                "A gallery in a window: "
+                <button type="button" on_click={show_album}>"Show the album"</button>
+            </p>
+            <Modal open={album} title="The album" content={album_content} params={} />
         </div>
     }
 }
