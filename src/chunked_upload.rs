@@ -30,12 +30,13 @@ pub enum UploadStatus {
     Submitting,
     /// `sent` bytes of the file's `total` have gone.
     Sending { sent: u64, total: u64 },
-    /// A part was cut off on its way, or nothing moved in it for
-    /// [`ChunkedUploadParams::idle_timeout`], and goes again after a while, for the
-    /// `attempt`-th time.
+    /// A part was cut off on its way, nothing moved in it for
+    /// [`ChunkedUploadParams::idle_timeout`], or the server gave up waiting for it (`408`), and
+    /// goes again after a while, for the `attempt`-th time.
     Retrying { attempt: u32 },
     /// A part came while the server was still receiving another one of the file, f. ex. the one
-    /// cut off, and goes again after a while, for the `attempt`-th time.
+    /// cut off (`423 Locked`), and goes again after as long as the server says, for the
+    /// `attempt`-th time.
     Waiting { attempt: u32 },
     /// The whole file has gone, the server checks it before it answers.
     Checking,
@@ -49,6 +50,9 @@ pub enum UploadStatus {
     /// The server was still receiving another part of the file after
     /// [`ChunkedUploadParams::busy_wait`].
     ServerBusy,
+    /// The server has no more of the file, f. ex. removed after no part of it came for a long
+    /// while (`410 Gone`): it starts anew from the first byte when the form is sent again.
+    Expired,
     /// The whole file has gone, but no answer came: the server may have it. It isn't sent again
     /// by itself, so that the server doesn't take it twice.
     Unanswered,
@@ -89,6 +93,10 @@ impl UploadStatus {
             Self::ServerBusy => {
                 "The server is still busy with the file. Try again in a while.".to_string()
             }
+            Self::Expired => {
+                "The server no longer has the parts sent so far. Try again to send the file anew."
+                    .to_string()
+            }
             Self::Unanswered => "The file has gone, but no answer came. Check whether the server \
                 has it before sending it again."
                 .to_string(),
@@ -126,13 +134,14 @@ pub struct ChunkedUploadParams {
     pub chunk_size: u64,
     /// How many times a part cut off on its way goes again.
     pub retries: u32,
-    /// How many milliseconds after that a part goes again, and after it found the server busy.
+    /// How many milliseconds after that a part goes again, and after it found the server busy,
+    /// unless the server says after how long.
     pub retry_delay: u32,
-    /// For how many milliseconds a part goes again, every [`Self::retry_delay`], while the
-    /// server answers that it's still receiving another part of the file (`409 Conflict`).
-    /// Longer than the server waits for a part that stopped coming - `idle_timeout` of
-    /// `serwus::utils::chunked_upload::ChunkedUpload`, 60 s by default: a part cut off on its
-    /// way without the server knowing keeps the file that long.
+    /// For how many milliseconds a part goes again while the server answers that it's still
+    /// receiving another part of the file (`423 Locked`), each time after as long as the server
+    /// says, or [`Self::retry_delay`]. Longer than the server waits for a part that stopped
+    /// coming - `idle_timeout` of `serwus::utils::chunked_upload::ChunkedUpload`, 60 s by
+    /// default: a part cut off on its way without the server knowing keeps the file that long.
     pub busy_wait: u32,
     /// After how many milliseconds of nothing moving in a part - no byte of it going up, no
     /// answer coming - it's given up as cut off (`RequestBuilder::idle_timeout`). Shorter than
@@ -191,14 +200,21 @@ type Follow = Rc<dyn Fn(String) -> Pin<Box<dyn Future<Output = ()>>>>;
 ///
 /// A part cut off on its way goes again from the same byte, up to
 /// [`ChunkedUploadParams::retries`] times: with no answer, with nothing moving in it for
-/// [`ChunkedUploadParams::idle_timeout`], or with an answer of a proxy without the server
-/// (502-504, 520-527). One the server answers with `409 Conflict` goes again for
-/// [`ChunkedUploadParams::busy_wait`]: the server is still receiving another part of the file,
-/// f. ex. the one cut off. The last part isn't sent again once it has wholly gone and no answer
-/// came, nor after a proxy gave up waiting for the server's answer (504, 524): the server may
-/// have taken the file, and would take it twice ([`UploadStatus::Unanswered`]). Another
-/// refusal, f. ex. `400` of a part that doesn't fit the file on the server, ends the upload: it
-/// starts anew from the first byte when the form is sent again.
+/// [`ChunkedUploadParams::idle_timeout`], with an answer of a proxy without the server
+/// (502-504, 520-527), or of the server which gave up waiting for it (`408`). One the server
+/// answers with `423 Locked` goes again for [`ChunkedUploadParams::busy_wait`], after as long
+/// as the server says: the server is still receiving another part of the file, f. ex. the one
+/// cut off. After `409 Conflict` - the server has less of the file than the part comes after,
+/// f. ex. as a part sent before came late and cut the file back - the file goes on from where
+/// the server is, up to `retries` times in an upload.
+///
+/// The last part isn't sent again once it has wholly gone and no answer came, nor after a proxy
+/// gave up waiting for the server's answer (504, 524), nor once it found no file on the server
+/// when sent again (`410 Gone`), which the time before may have made whole: the server may have
+/// taken the file, and would take it twice ([`UploadStatus::Unanswered`]). `410` otherwise - the
+/// server no longer has the file ([`UploadStatus::Expired`]) - and another refusal, f. ex. `400`
+/// of a part that doesn't fit the file on the server, end the upload: it starts anew from the
+/// first byte when the form is sent again.
 ///
 /// The upload ends with the form: once it's gone from the page, no part goes any more and
 /// `follow` isn't called. The part on its way then still goes, until it's answered or given up.
@@ -393,6 +409,8 @@ impl Task {
         let chunk_size = self.upload.params.chunk_size.max(1);
         let mut id = String::new();
         let mut offset = 0;
+        // How many times the file went on from where the server was, behind the parts sent
+        let mut resumed = 0;
 
         loop {
             let place = Place {
@@ -410,6 +428,13 @@ impl Task {
                 {
                     offset = place.end;
                     id = next;
+                }
+                // The server has less of the file than the part came after: on from there
+                Answer::Behind { id: same, received }
+                    if same == id && received < offset && resumed < self.upload.params.retries =>
+                {
+                    resumed += 1;
+                    offset = received;
                 }
                 answer => return self.finish(answer, &follow).await,
             }
@@ -444,14 +469,17 @@ impl Task {
                 // The server may have taken the file, and would take it again
                 Answer::Lost if last && self.whole_gone() => Answer::Unanswered,
                 Answer::Late if last => Answer::Unanswered,
+                // Sent again: the time before may have made the file whole
+                Answer::Gone if last && cut_off + busy > 0 => Answer::Unanswered,
                 answer => answer,
             };
-            match answer {
+            let delay = match answer {
                 Answer::Lost | Answer::Late | Answer::Broken if cut_off < params.retries => {
                     cut_off += 1;
                     self.set(UploadStatus::Retrying { attempt: cut_off });
+                    params.retry_delay
                 }
-                Answer::Busy
+                Answer::Busy { retry_after }
                     if busy_since
                         .get_or_insert_with(|| get_driver().now())
                         .elapsed()
@@ -459,11 +487,14 @@ impl Task {
                 {
                     busy += 1;
                     self.set(UploadStatus::Waiting { attempt: busy });
+                    retry_after
+                        .unwrap_or(params.retry_delay)
+                        .min(params.busy_wait)
                 }
                 answer => return Some(answer),
-            }
+            };
 
-            get_driver().sleep(params.retry_delay).await;
+            get_driver().sleep(delay).await;
             if self.abandoned() {
                 return None;
             }
@@ -494,8 +525,16 @@ impl Task {
         match response.status() {
             None => Answer::Lost,
             Some(504 | 524) => Answer::Late,
+            // The server gave up waiting for the part, which didn't get there whole
+            Some(408) => Answer::Broken,
             Some(status) if is_broken(status) => Answer::Broken,
-            Some(409) => Answer::Busy,
+            Some(409) => response
+                .into(|_, body| Some(Ok(Answer::behind(body))))
+                .unwrap_or(Answer::Refused(409)),
+            Some(410) => Answer::Gone,
+            Some(423) => response
+                .into(|_, body| Some(Ok(Answer::busy(body))))
+                .unwrap_or(Answer::Busy { retry_after: None }),
             Some(200) => response
                 .into(|_, body| Some(Ok(Answer::of(body))))
                 .unwrap_or(Answer::Unexpected),
@@ -536,10 +575,13 @@ impl Task {
                 follow(location).await;
                 UploadStatus::Idle
             }
-            Answer::Part { .. } | Answer::Unexpected => UploadStatus::Unexpected,
+            Answer::Part { .. } | Answer::Behind { .. } | Answer::Unexpected => {
+                UploadStatus::Unexpected
+            }
             Answer::Refused(status) => UploadStatus::Refused { status },
             Answer::Lost | Answer::Late | Answer::Broken => UploadStatus::Broken,
-            Answer::Busy => UploadStatus::ServerBusy,
+            Answer::Busy { .. } => UploadStatus::ServerBusy,
+            Answer::Gone => UploadStatus::Expired,
             Answer::Unanswered => UploadStatus::Unanswered,
         };
         self.set(status);
@@ -586,6 +628,12 @@ enum Answer {
         id: String,
         received: u64,
     },
+    /// The server has less of the file than the part came after: `received` bytes
+    /// (`409 Conflict`).
+    Behind {
+        id: String,
+        received: u64,
+    },
     Refused(u32),
     /// `200` with neither of the above.
     Unexpected,
@@ -593,11 +641,18 @@ enum Answer {
     Lost,
     /// An answer of a proxy which gave up waiting for the server's: the server got the form.
     Late,
-    /// An answer of a proxy without the server.
+    /// An answer of a proxy without the server, or of the server which gave up waiting for the
+    /// part (`408`): it didn't get there whole.
     Broken,
-    /// The server is still receiving another part of the file.
-    Busy,
-    /// The last part gone whole, or late, with no answer of the server.
+    /// The server is still receiving another part of the file (`423 Locked`): this one goes
+    /// again after `retry_after` milliseconds, when the server says.
+    Busy {
+        retry_after: Option<u32>,
+    },
+    /// The server has no file under the id (`410 Gone`).
+    Gone,
+    /// The last part gone whole, late, or finding no file when sent again, with no answer of
+    /// the server.
     Unanswered,
 }
 
@@ -605,6 +660,24 @@ enum Answer {
 struct PartAnswer {
     id: String,
     received: u64,
+}
+
+/// A refusal of the server with how much of the file it has, in `data` - as
+/// `serwus::server::json_error::JsonError` has it.
+#[derive(AutoJsJson)]
+struct BehindAnswer {
+    data: PartAnswer,
+}
+
+/// A refusal of the server busy with the file, with after how many seconds to come again.
+#[derive(AutoJsJson)]
+struct BusyAnswer {
+    data: BusyData,
+}
+
+#[derive(AutoJsJson)]
+struct BusyData {
+    retry_after: u32,
 }
 
 impl Answer {
@@ -616,6 +689,25 @@ impl Answer {
             Ok(PartAnswer { id, received }) => Self::Part { id, received },
             Err(_) => Self::Unexpected,
         }
+    }
+
+    /// `409 Conflict`: how much of the file the server has, or a refusal without it.
+    fn behind(body: ResponseBody) -> Self {
+        match body.into::<BehindAnswer>() {
+            Ok(BehindAnswer {
+                data: PartAnswer { id, received },
+            }) => Self::Behind { id, received },
+            Err(_) => Self::Refused(409),
+        }
+    }
+
+    /// `423 Locked`: after how many milliseconds the part goes again, when the server says.
+    fn busy(body: ResponseBody) -> Self {
+        let retry_after = body
+            .into::<BusyAnswer>()
+            .ok()
+            .map(|busy| busy.data.retry_after.saturating_mul(1000));
+        Self::Busy { retry_after }
     }
 }
 
@@ -661,6 +753,62 @@ mod tests {
         assert_eq!(
             Answer::of(ResponseBody::Text("<html>".to_string())),
             Answer::Unexpected
+        );
+    }
+
+    /// A refusal as serwus's `JsonError` has it, with more than the client reads.
+    #[derive(AutoJsJson)]
+    struct GapRefusal {
+        status: u32,
+        message: String,
+        data: PartAnswer,
+    }
+
+    #[derive(AutoJsJson)]
+    struct BusyRefusal {
+        status: u32,
+        message: String,
+        data: BusyData,
+    }
+
+    #[test]
+    fn what_refusals_of_serwus_tell() {
+        let gap = GapRefusal {
+            status: 409,
+            message: "a part after a gap: the server has 4 bytes of 0123456789abcdef".to_string(),
+            data: PartAnswer {
+                id: "0123456789abcdef".to_string(),
+                received: 4,
+            },
+        };
+        assert_eq!(
+            Answer::behind(json(gap)),
+            Answer::Behind {
+                id: "0123456789abcdef".to_string(),
+                received: 4
+            }
+        );
+        assert_eq!(
+            Answer::behind(ResponseBody::Text("Conflict".to_string())),
+            Answer::Refused(409),
+            "a 409 of another server isn't one to go on from"
+        );
+
+        let busy = BusyRefusal {
+            status: 423,
+            message: "another part of the file is being received".to_string(),
+            data: BusyData { retry_after: 60 },
+        };
+        assert_eq!(
+            Answer::busy(json(busy)),
+            Answer::Busy {
+                retry_after: Some(60_000)
+            }
+        );
+        assert_eq!(
+            Answer::busy(ResponseBody::Text(String::new())),
+            Answer::Busy { retry_after: None },
+            "busy without saying for how long"
         );
     }
 
@@ -717,6 +865,7 @@ mod tests {
             UploadStatus::Unexpected,
             UploadStatus::Broken,
             UploadStatus::ServerBusy,
+            UploadStatus::Expired,
             UploadStatus::Unanswered,
         ] {
             assert!(!done.busy(), "{done:?}");

@@ -3209,8 +3209,9 @@ dependencies = [
 
 [[package]]
 name = "serwus"
-version = "0.2.8"
-source = "git+https://github.com/sfisol/serwus?branch=chunked-upload#c335f466c3ed83de749fa37f94c4d7698e74557f"
+version = "0.2.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4ca7275feb87625ddec0bdf54bffb193201f692700198b27ba1d3bb5cafc070f"
 dependencies = [
  "actix-cors",
  "actix-http",
@@ -3236,8 +3237,9 @@ dependencies = [
 
 [[package]]
 name = "serwus-derive"
-version = "0.2.8"
-source = "git+https://github.com/sfisol/serwus?branch=chunked-upload#c335f466c3ed83de749fa37f94c4d7698e74557f"
+version = "0.2.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d65f04cff377d9d19d3dd1b631c114d36ffe4f2638d8de45b34419dc0df98312"
 dependencies = [
  "quote",
  "syn 3.0.10",
