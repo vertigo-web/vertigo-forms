@@ -1,0 +1,11 @@
+# Advisories of crates only the e2e tests use (vertigo-forms-e2e, publish = false): the
+# published vertigo-forms crate depends on none of them.
+[advisories]
+ignore = [
+    # cookie 0.16: nonces of private cookies. actix-web's `cookies` feature, which serwus
+    # enables, has no `private` cookies compiled in. Drop once serwus uses `cookies-0_18`.
+    "RUSTSEC-2026-0594",
+    # h2 0.3: unbounded empty DATA frames. awc 3.11.2, of vertigo-cli, requires h2 0.3 and the
+    # fix is in 0.4. Drop once awc and actix-http move to h2 0.4.
+    "RUSTSEC-2026-0258",
+]
