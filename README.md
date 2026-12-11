@@ -5,7 +5,7 @@ Blocks for building forms in [vertigo](https://crates.io/crates/vertigo).
 [![crates.io](https://img.shields.io/crates/v/vertigo-forms)](https://crates.io/crates/vertigo-forms)
 [![Documentation](https://docs.rs/vertigo-forms/badge.svg)](https://docs.rs/vertigo-forms)
 ![MIT or Apache 2.0 licensed](https://img.shields.io/crates/l/vertigo-forms.svg)
-[![Dependency Status](https://deps.rs/crate/vertigo-forms/0.2.5/status.svg)](https://deps.rs/crate/vertigo-forms/0.2.5)
+[![Dependency Status](https://deps.rs/crate/vertigo-forms/0.2.6/status.svg)](https://deps.rs/crate/vertigo-forms/0.2.6)
 [![CI](https://github.com/vertigo-web/vertigo-forms/actions/workflows/pipeline.yaml/badge.svg)](https://github.com/vertigo-web/vertigo-forms/actions/workflows/pipeline.yaml)
 [![downloads](https://img.shields.io/crates/d/vertigo-forms.svg)](https://crates.io/crates/vertigo-forms)
 

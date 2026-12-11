@@ -2,7 +2,7 @@
 members = ["storybook", "examples/manual_form", "examples/model_form", "e2e"]
 
 [workspace.package]
-version = "0.2.5"
+version = "0.2.6"
 
 [package]
 name = "vertigo-forms"
@@ -26,4 +26,3 @@ vertigo-testing = "0.15.2"
 base64 = "0.23"
 either = "1.19"
 vertigo = { workspace = true }
-
