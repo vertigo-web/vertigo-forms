@@ -1,71 +1,34 @@
 <!-- markdownlint-configure-file { "no-duplicate-heading": { "siblings_only": true } } -->
 
 <!-- markdownlint-disable-next-line first-line-h1 -->
-## Unreleased
+## 0.2.6 - 2026-12-11
 
 ### Added
 
-* `Pagination` - links to the pages of a long list: to the previous page and the next
-  (`rel="prev"`, `rel="next"`), and between them the numbers of the pages around the current one,
-  the first and the last, with a gap for the rest, or where the reader is, f. ex. "Page 2 of 57"
-  (`PageNumbers`). Always as many items, so that the links don't move from page to page. A page
-  past the last one, of a list grown shorter, leads back to it. Plain links, working without
-  JavaScript. `PaginationParams` set the texts and the look, `PaginationParams::for_stylesheet`
-  is for links styled by a stylesheet of the app
-* `Suggest` - a text field of the app with suggestions from a source of the app, f. ex.
-  a server, asked a while after the last key, the answer to an older question dropped, and
-  a question still waiting when the field leaves the page not asked. A combobox: the arrows,
-  Enter (or other keys of `SuggestParams::enter_keys`), Escape and the mouse, with
-  `aria-activedescendant`, the highlighted suggestion kept in view and on the same one when the
-  answer comes. The keys of an input method, f. ex. Enter confirming a word written in Japanese,
-  are left to it. Without JavaScript it's the plain field, with the browser's own suggestions.
-  `SuggestParams` set the delay, the length typed before asking, the keys and the look, and the
-  text of the field can be kept in a `Value` of the app (`Suggest::with_query`), also what was
-  typed before the app started. `SuggestParams::for_stylesheet` is for a list styled by
-  a stylesheet of the app.
-* `ChunkedUpload` - a plain form with a file, which the browser posts whole without JavaScript,
-  sent by the app in parts of `ChunkedUploadParams::chunk_size`, f. ex. for a proxy taking only
-  so much in one request. The content of the file stays in the browser. A part cut off, or with
-  nothing moving in it for `idle_timeout`, goes again up to `retries` times, and one finding the
-  server busy (`409`) for `busy_wait`. The last part, once it has wholly gone, isn't sent again
-  without an answer, so that the server doesn't take the file twice. A second submit while the
-  form goes is ignored, and the upload ends when the form leaves the page.
-  `ChunkedUpload::view` shows a bar and a message of how it goes (`UploadStatus`), which a screen
-  reader reads out. Where a part belongs goes in the headers `Chunk-Id`, `Chunk-Offset` and
-  `Chunk-Total` (`CHUNK_ID`, ...), which `serwus::utils::chunked_upload` reads
-* `Submit` - a plain `<form method="post">`, which works without JavaScript, sent by the app
-  without loading the page anew: the same fields as JSON, with `Accept: application/json`, and
-  the address the server would redirect a browser to in the answer (`FormRedirect`). Its button
-  is disabled while the form is being sent, a second submit then is ignored, and a failure keeps
-  what was typed and tells why, f. ex. with the server's text (`Submit::error`). Also alone:
-  `submit_form`, and `field_text` and `field_checked`, which read a field as it is now, also what
-  was typed before the app started
-* `Checks` - checkboxes of the items of a list, plain ones in a form, with the ids of the checked
-  ones and "select all"
-* `DateTimeInputs` - a date and a time as two fields, `{name}_date` and `{name}_time`, which
-  a browser posts and the app sends alike, for the server to join, with `DateTimeParams` and
-  `DateTimeRefs`
+* `Pagination` - links to the previous, the next and the nearby pages of a long list, working
+  without JavaScript, with `PaginationParams`, `PageNumbers` and `PageHref`
+* `Suggest` - a text field with suggestions from a source of the app, f. ex. a server, picked with
+  the arrows, Enter or the mouse, with `SuggestParams`
+* `ChunkedUpload` - the file of a plain form sent in parts, placed by the headers `Chunk-Id`,
+  `Chunk-Offset` and `Chunk-Total`, with `ChunkedUploadParams` and `UploadStatus`
+* `Submit` - a plain `<form method="post">` sent by the app as JSON without reloading the page,
+  with `FormRedirect`, and alone `submit_form`, `field_text` and `field_checked`
+* `Checks` - checkboxes of the items of a list, with the ids of the checked ones and "select all"
+* `DateTimeInputs` - a date and a time as two fields, `{name}_date` and `{name}_time`, with
+  `DateTimeParams` and `DateTimeRefs`
 * `ScrollToTop` - a button in the corner of the window back to the top of the page, shown once
-  it's scrolled down, also after a reload halfway down, with `ScrollToTopParams`. The page goes up
-  smoothly, or at once with `prefers-reduced-motion`
+  it's scrolled down, with `ScrollToTopParams`
 
 ### Changed
 
 * Updated to vertigo 0.15.2
-* `Modal` takes its `title` as `Computed<String>`, so it may change while the window is open, f. ex.
-  with what the window shows. `title="..."` and `title={a_string}` read as before
+* `Modal` takes its `title` as `Computed<String>`, so it may change while the window is open
 
 ### Fixed
 
-* `PhotoPopup` opened from a `Modal`, f. ex. by a `PhotoGallery` in it, closed the window under it
-  too on Escape, instead of only itself. Now it's on top of the window, as a `Modal` opened from
-  another, and the keys go to the one on top
-* The page under a `PhotoPopup` scrolled, f. ex. with the arrows up and down or Space, which it
-  doesn't under a `Modal`
-* The keyboard left a `PhotoPopup` for the page under it, with Tab past its last button or
-  Shift+Tab from the popup or its first button. Now it stays in the popup, as in a `Modal`: Tab
-  past the last button comes back round to the popup, and Shift+Tab goes from the first button to
-  the last
+* `PhotoPopup` opened from a `Modal` closed the window under it too on Escape
+* The page under a `PhotoPopup` scrolled, f. ex. with the arrows or Space
+* Tab and Shift+Tab left a `PhotoPopup` for the page under it, instead of going round its buttons
 
 ## 0.2.5 - 2026-11-29
 

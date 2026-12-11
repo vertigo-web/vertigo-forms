@@ -3962,7 +3962,7 @@ dependencies = [
 
 [[package]]
 name = "vertigo-forms"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "base64 0.23.1",
  "either",
@@ -3971,7 +3971,7 @@ dependencies = [
 
 [[package]]
 name = "vertigo-forms-e2e"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "actix-web",
  "anyhow",
@@ -3985,7 +3985,7 @@ dependencies = [
 
 [[package]]
 name = "vertigo-forms-example-manual-form"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "vertigo",
  "vertigo-forms",
@@ -3993,7 +3993,7 @@ dependencies = [
 
 [[package]]
 name = "vertigo-forms-example-model-form"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "vertigo",
  "vertigo-forms",
@@ -4001,7 +4001,7 @@ dependencies = [
 
 [[package]]
 name = "vertigo-forms-storybook"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "vertigo",
  "vertigo-forms",
