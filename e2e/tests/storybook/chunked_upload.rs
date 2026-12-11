@@ -3,20 +3,25 @@
 //! to the last part is an address with the size of the file, the sum of its bytes and how many
 //! requests it came in.
 
-use std::path::PathBuf;
+use std::{path::PathBuf, time::Instant};
 
 use actix_web::rt::time::sleep;
-use vertigo_forms_e2e::prelude::*;
+use vertigo_forms_e2e::{endpoints::BUSY_RETRY, prelude::*};
 
 const WHOLE: &str = "/story/upload";
 const FLAKY: &str = "/story/upload?flaky=true";
 const BUSY: &str = "/story/upload?busy=true";
 const STALL: &str = "/story/upload?stall=true";
+const GAP: &str = "/story/upload?gap=true";
+const EXPIRED: &str = "/story/upload?expired=true";
 const LATE: &str = "/story/upload?late=true";
+const LOST: &str = "/story/upload?lost=true";
 const SMALL: &str = "/story/upload?max=1000";
 const SLOW: &str = "/story/upload?slow=true";
 const ANSWER: &str = "//p[starts-with(normalize-space(.), 'The server answered:')]";
 const ANSWERS: &str = "//p[starts-with(normalize-space(.), 'Answers:')]";
+const UNANSWERED: &str = "The file has gone, but no answer came. Check whether the server has \
+    it before sending it again.";
 
 /// Longer than a file of the tests takes to go on the machine, in parts or not, and than the
 /// story waits before it sends a part again.
@@ -153,14 +158,16 @@ pub async fn a_part_cut_off_goes_again(ctx: Ctx) -> Result<()> {
     .await
 }
 
-/// The second part comes back from the server with 409 four times, as from serwus still
-/// receiving another part of the file: more than the 3 times a part cut off goes again.
+/// The second part comes back from the server four times as from serwus still receiving another
+/// part of the file - `423 Locked`, to come again after a second: more than the 3 times a part
+/// cut off goes again, and each time after as long as the server says, not the story's 100 ms.
 pub async fn a_part_finding_the_server_busy_goes_again(ctx: Ctx) -> Result<()> {
     ctx.allow_console(BUSY);
     ctx.open("/chunked_upload").await?;
     let (path, sum) = file(&ctx, 300_000)?;
 
     pick(&ctx, BUSY, &path).await?;
+    let started = Instant::now();
     upload(&ctx, BUSY).await?;
 
     ctx.wait_for_text("The server is still receiving the part sent before - trying again…")
@@ -169,11 +176,17 @@ pub async fn a_part_finding_the_server_busy_goes_again(ctx: Ctx) -> Result<()> {
         &ctx,
         &format!("/chunked_upload?size=300000&sum={sum}&requests=7"),
     )
-    .await
+    .await?;
+    let took = started.elapsed();
+    ensure!(
+        took >= 4 * BUSY_RETRY,
+        "the part went again sooner than the server said: {took:?}"
+    );
+    Ok(())
 }
 
-/// The second part gets no answer for longer than the story waits, a second, and a refusal
-/// after it.
+/// The second part gets no answer for longer than the story waits, a second, and serwus giving
+/// it up (`408`) after it.
 pub async fn a_part_nothing_moves_in_goes_again(ctx: Ctx) -> Result<()> {
     ctx.allow_console(STALL);
     ctx.open("/chunked_upload").await?;
@@ -191,11 +204,67 @@ pub async fn a_part_nothing_moves_in_goes_again(ctx: Ctx) -> Result<()> {
     .await
 }
 
+/// The third part finds the file on the server cut back to nothing, as if the server lost what
+/// it had: serwus answers `409 Conflict` with how much it has, and the file goes on from there.
+pub async fn a_part_after_a_gap_goes_on_from_where_the_server_is(ctx: Ctx) -> Result<()> {
+    ctx.allow_console(GAP);
+    ctx.open("/chunked_upload").await?;
+    let (path, sum) = file(&ctx, 300_000)?;
+
+    pick(&ctx, GAP, &path).await?;
+    upload(&ctx, GAP).await?;
+
+    // The three parts, and the file again from its first byte
+    wait_for_answer(
+        &ctx,
+        &format!("/chunked_upload?size=300000&sum={sum}&requests=6"),
+    )
+    .await
+}
+
+/// The file is gone from the server before the second part, as serwus removes one nobody sent
+/// more of for a long while (`410 Gone`): the upload ends, to start anew.
+pub async fn a_file_gone_from_the_server_says_so(ctx: Ctx) -> Result<()> {
+    ctx.allow_console(EXPIRED);
+    ctx.open("/chunked_upload").await?;
+    let (path, _) = file(&ctx, 300_000)?;
+
+    pick(&ctx, EXPIRED, &path).await?;
+    upload(&ctx, EXPIRED).await?;
+
+    ctx.wait_for_text(
+        "The server no longer has the parts sent so far. Try again to send the file anew.",
+    )
+    .await?;
+    ensure!(
+        button_enabled(&ctx, EXPIRED).await?,
+        "the button stays disabled after the upload ended"
+    );
+    Ok(())
+}
+
+/// The server takes the whole file, and a proxy answers 502, as its connection to the server
+/// broke: the last part goes again, finds no file (`410 Gone`), and the upload ends without an
+/// answer rather than the file going twice.
+pub async fn the_last_part_finding_no_file_when_sent_again_is_unanswered(ctx: Ctx) -> Result<()> {
+    ctx.allow_console(LOST);
+    ctx.open("/chunked_upload").await?;
+    let (path, _) = file(&ctx, 300_000)?;
+
+    pick(&ctx, LOST, &path).await?;
+    upload(&ctx, LOST).await?;
+
+    ctx.wait_for_text(UNANSWERED).await?;
+    ensure!(
+        button_enabled(&ctx, LOST).await?,
+        "the button stays disabled without the answer"
+    );
+    Ok(())
+}
+
 /// The server takes the whole file and answers 504, as a proxy that gave up waiting for it. Sent
-/// again, the last part would find the file gone, and be refused with 400.
+/// again, the last part would find the file gone (`410 Gone`).
 pub async fn the_last_part_answered_late_is_not_sent_again(ctx: Ctx) -> Result<()> {
-    const UNANSWERED: &str = "The file has gone, but no answer came. Check whether the server \
-        has it before sending it again.";
     ctx.allow_console(LATE);
     ctx.open("/chunked_upload").await?;
     let (path, _) = file(&ctx, 300_000)?;

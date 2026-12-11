@@ -4,12 +4,14 @@ use vertigo_forms::{ChunkedUpload, ChunkedUploadParams};
 /// Where the forms of the story go. The storybook served by its e2e tests receives the parts
 /// there and answers the last one with an address carrying the size of the file, the sum of its
 /// bytes and how many requests it came in. Once in a suite, `?flaky=true` cuts off the second
-/// request, `?busy=true` answers it and the next three with `409 Conflict`, `?stall=true` keeps
-/// it waiting for 3 seconds, and refuses it then, and `?late=true` answers the whole file with
-/// `504 Gateway Timeout`, as a proxy
-/// giving up waiting for the server; `?slow=true` answers each request half a second late,
-/// `?max=1000` takes files of at most 1000 bytes. `vertigo serve` and `vertigo watch` don't, so
-/// there an upload fails.
+/// request, `?busy=true` answers it and the next three as the server still receiving another
+/// part (`423 Locked`, to come again after a second), `?stall=true` keeps it waiting for
+/// 3 seconds, and gives it up then, `?gap=true` cuts the file back to nothing before the third
+/// request, as a server losing what it had, and `?expired=true` removes it before the second;
+/// `?late=true` and `?lost=true` answer the whole file with `504 Gateway Timeout` and
+/// `502 Bad Gateway`, as a proxy giving up waiting for the server or losing it. `?slow=true`
+/// answers each request half a second late, `?max=1000` takes files of at most 1000 bytes.
+/// `vertigo serve` and `vertigo watch` don't, so there an upload fails.
 const ACTION: &str = "/story/upload";
 
 /// What the forms of the story do with the answer to the last part.
@@ -43,10 +45,11 @@ pub fn chunked_upload() -> DomNode {
             &patient,
             Follow::Show,
         ),
+        // Coming again after as long as the server says, a second
         (
             "The second part finding the server busy four times",
             "?busy=true",
-            &patient,
+            &params,
             Follow::Show,
         ),
         (
@@ -59,8 +62,26 @@ pub fn chunked_upload() -> DomNode {
             Follow::Show,
         ),
         (
+            "The server losing what it had of the file before the third part",
+            "?gap=true",
+            &params,
+            Follow::Show,
+        ),
+        (
+            "The file gone from the server before the second part",
+            "?expired=true",
+            &params,
+            Follow::Show,
+        ),
+        (
             "The last part answered by a proxy giving up waiting for the server",
             "?late=true",
+            &params,
+            Follow::Show,
+        ),
+        (
+            "The last part answered by a proxy losing the server, which took the file",
+            "?lost=true",
             &params,
             Follow::Show,
         ),

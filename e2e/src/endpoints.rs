@@ -12,8 +12,7 @@ use std::{
 };
 
 use actix_web::{
-    HttpRequest, HttpResponse, HttpResponseBuilder, ResponseError, http::header, mime,
-    rt::time::sleep, web,
+    HttpRequest, HttpResponse, ResponseError, http::header, mime, rt::time::sleep, web,
 };
 use anyhow::Result;
 use serde::Deserialize;
@@ -21,7 +20,7 @@ use serde_json::{Value, json};
 use serwus::{
     server::form::form_redirect,
     utils::{
-        chunked_upload::{CHUNK_ID, ChunkedUpload, Received},
+        chunked_upload::{CHUNK_ID, ChunkError, ChunkedUpload, Received},
         read_bytes::Multipart,
     },
 };
@@ -62,19 +61,31 @@ struct UploadQuery {
     /// Cut off the second request of this endpoint, once.
     #[serde(default)]
     flaky: bool,
-    /// Answer the second to the fifth request of this endpoint with `409 Conflict`, once, as
-    /// serwus does while it's still receiving another part of the file: more times than a part
-    /// cut off goes again.
+    /// Answer the second to the fifth request of this endpoint, once, as serwus does while it's
+    /// still receiving another part of the file - `423 Locked`, to come again after
+    /// [`BUSY_RETRY`]: more times than a part cut off goes again.
     #[serde(default)]
     busy: bool,
     /// Keep the second request of this endpoint waiting, once, for longer than the story gives
-    /// a part with nothing moving in it, and then refuse it.
+    /// a part with nothing moving in it, and then give it up as serwus does (`408`).
     #[serde(default)]
     stall: bool,
+    /// Cut the file back to nothing before the third request of this endpoint, once, as if the
+    /// server lost what it had: serwus answers the part with `409 Conflict` and how much it has.
+    #[serde(default)]
+    gap: bool,
+    /// Remove the file before the second request of this endpoint, once, as serwus does with
+    /// one nobody sent more of for a long while: the part finds no file (`410 Gone`).
+    #[serde(default)]
+    expired: bool,
     /// Answer the first whole file with `504 Gateway Timeout`, once, as a proxy that gave up
     /// waiting for the server's answer.
     #[serde(default)]
     late: bool,
+    /// Answer the first whole file with `502 Bad Gateway`, once, as a proxy whose connection to
+    /// the server broke while the server took the file: sent again, the last part finds none.
+    #[serde(default)]
+    lost: bool,
     /// Answer each request half a second late.
     #[serde(default)]
     slow: bool,
@@ -82,12 +93,18 @@ struct UploadQuery {
     max: Option<u64>,
 }
 
-/// Requests of `?flaky=true`, `?busy=true` and `?stall=true`, and files of `?late=true`, so
-/// far. A suite has one test of each.
+/// Requests of `?flaky=true`, `?busy=true`, `?stall=true`, `?gap=true` and `?expired=true`, and
+/// files of `?late=true` and `?lost=true`, so far. A suite has one test of each.
 static FLAKY_REQUESTS: AtomicUsize = AtomicUsize::new(0);
 static BUSY_REQUESTS: AtomicUsize = AtomicUsize::new(0);
 static STALL_REQUESTS: AtomicUsize = AtomicUsize::new(0);
+static GAP_REQUESTS: AtomicUsize = AtomicUsize::new(0);
+static EXPIRED_REQUESTS: AtomicUsize = AtomicUsize::new(0);
 static LATE_FILES: AtomicUsize = AtomicUsize::new(0);
+static LOST_FILES: AtomicUsize = AtomicUsize::new(0);
+
+/// After how long `?busy=true` tells a part to come again.
+pub const BUSY_RETRY: Duration = Duration::from_secs(1);
 
 /// How long `?stall=true` keeps its request waiting.
 const STALL: Duration = Duration::from_secs(3);
@@ -104,7 +121,8 @@ fn requests() -> MutexGuard<'static, BTreeMap<String, u32>> {
 
 /// The file of the story "Chunked Upload", whole or in parts, received by serwus, as an app's
 /// server does it. The whole file goes back as an address with its size, the sum of its bytes
-/// and how many requests it came in, so that a test sees what came, and is removed.
+/// and how many requests it came in, so that a test sees what came, and is removed with its
+/// `Whole`, not taken.
 async fn upload(
     req: HttpRequest,
     query: web::Query<UploadQuery>,
@@ -123,19 +141,37 @@ async fn upload(
         sleep(SLOW).await;
     }
     if query.flaky && FLAKY_REQUESTS.fetch_add(1, Ordering::Relaxed) == 1 {
-        return answer_read(payload, HttpResponse::BadGateway()).await;
+        return answer_read(payload, HttpResponse::BadGateway().finish()).await;
     }
     if query.busy && (1..=4).contains(&BUSY_REQUESTS.fetch_add(1, Ordering::Relaxed)) {
-        return answer_read(payload, HttpResponse::Conflict()).await;
+        let busy = ChunkError::Busy {
+            retry_after: BUSY_RETRY,
+        };
+        return answer_read(payload, busy.error_response()).await;
     }
     if query.stall && STALL_REQUESTS.fetch_add(1, Ordering::Relaxed) == 1 {
         // Neither the body is read nor an answer comes, until the browser gives up. One that
-        // didn't gets the refusal
+        // didn't gets serwus giving the part up
         sleep(STALL).await;
-        return answer_read(payload, HttpResponse::BadRequest()).await;
+        return answer_read(payload, ChunkError::TimedOut(STALL).error_response()).await;
     }
 
     let dir = std::env::temp_dir().join(format!("vertigo-forms-e2e-{}", std::process::id()));
+    // Where serwus collects the file of the parts
+    let collected = id.as_ref().map(|id| dir.join(format!("upload-{id}.part")));
+    if query.gap
+        && GAP_REQUESTS.fetch_add(1, Ordering::Relaxed) == 2
+        && let Some(collected) = &collected
+    {
+        let lost = fs::OpenOptions::new().write(true).open(collected);
+        let _ = lost.and_then(|file| file.set_len(0));
+    }
+    if query.expired
+        && EXPIRED_REQUESTS.fetch_add(1, Ordering::Relaxed) == 1
+        && let Some(collected) = &collected
+    {
+        let _ = fs::remove_file(collected);
+    }
     let uploads = match query.max {
         Some(max) => ChunkedUpload::new(dir).max_size(max),
         None => ChunkedUpload::new(dir),
@@ -151,20 +187,17 @@ async fn upload(
             part.response()
         }
         Ok(Some(Received::Whole(whole))) => {
-            let path = whole.path.clone();
-            let bytes = web::block(move || {
-                let bytes = fs::read(&path);
-                let _ = fs::remove_file(&path);
-                bytes
-            })
-            .await;
-            let bytes = match bytes {
+            let path = whole.path().to_path_buf();
+            let bytes = match web::block(move || fs::read(path)).await {
                 Ok(Ok(bytes)) => bytes,
                 Ok(Err(err)) => return HttpResponse::InternalServerError().body(err.to_string()),
                 Err(err) => return HttpResponse::InternalServerError().body(err.to_string()),
             };
             if query.late && LATE_FILES.fetch_add(1, Ordering::Relaxed) == 0 {
                 return HttpResponse::GatewayTimeout().finish();
+            }
+            if query.lost && LOST_FILES.fetch_add(1, Ordering::Relaxed) == 0 {
+                return HttpResponse::BadGateway().finish();
             }
 
             let sum = bytes
@@ -179,16 +212,16 @@ async fn upload(
             form_redirect(&req, &location)
         }
         Ok(None) => form_redirect(&req, "/chunked_upload?error=no-file"),
-        // 400, 409, 413 or 500, as serwus answers
+        // 400, 408, 409, 410, 413, 415, 423 or 500, as serwus answers
         Err(error) => error.error_response(),
     }
 }
 
 /// `answer`, after the whole request has been read, as a proxy reads it before it answers: an
 /// answer while the browser is still sending may reach it as a broken connection.
-async fn answer_read(payload: web::Payload, mut answer: HttpResponseBuilder) -> HttpResponse {
+async fn answer_read(payload: web::Payload, answer: HttpResponse) -> HttpResponse {
     let _ = payload.to_bytes().await;
-    answer.finish()
+    answer
 }
 
 /// The form of the story "Submit", as a server answers a form both a browser and an app send:
